@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="VRCQ for Unity — VRChat の Expression メニューをビルド時に VRCQ に連携。VCC・ALCOM 用 VPM パッケージ。">
+  <title>VRCQ for Unity</title>
+  <style>
+    :root{color-scheme:light;--ink:#132e33;--quiet:#4d686c;--line:#d7e4e2;--accent:#006b60;--mint:#bff9e4}
+    *{box-sizing:border-box}
+    body{margin:0;background:#f3f8f7;color:var(--ink);font:16px/1.75 "Segoe UI","Yu Gothic UI",system-ui,sans-serif}
+    main,header,footer{width:min(900px,calc(100% - 48px));margin:auto}
+    header,nav,footer,.brand,.entry,.copy,.action,.links{display:flex;align-items:center}
+    header,footer{justify-content:space-between;gap:20px}
+    header{padding:32px 0 25px}
+    .brand{gap:11px;font-weight:750;letter-spacing:.04em;font-size:19px}
+    .brand svg{color:var(--accent);width:34px}
+    nav{gap:26px}
+    a,button{color:var(--accent);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+    button{border:none;background:none;padding:0}
+    a:hover,button:hover{text-decoration:underline;text-underline-offset:4px}
+    :focus-visible{outline:3px solid #2e9fe5;outline-offset:4px}
+    nav,footer{font-size:14px}
+    main{overflow:hidden;background:white;border:1px solid var(--line);border-radius:24px;box-shadow:0 10px 40px #153b3610}
+    section{padding:38px clamp(24px,6vw,56px)}
+    .hero{position:relative;background:radial-gradient(ellipse at 86% 20%,#1b514d,transparent 62%),#102e32;color:#f3fffc;padding-block:52px;isolation:isolate}
+    .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(#9afdea35 1px,transparent 1.5px) 0 0/18px 18px;mask-image:linear-gradient(90deg,transparent 33%,black)}
+    h1{font-size:clamp(32px,5vw,52px);line-height:1.18;letter-spacing:-.035em;margin:0 0 16px}
+    h1 span{font-weight:400;color:#acf3dc}
+    .hero p{max-width:34em;font-size:16px;color:#daeeeb;margin-bottom:26px}
+    p{margin:0;text-wrap:pretty}
+    .action{width:fit-content;background:var(--mint);color:#093734;gap:20px;padding:12px 22px;border-radius:11px;font-weight:700}
+    .action:hover{background:#e1fff4;text-decoration:none}
+    .action svg{width:20px;transition:transform .15s}
+    .action:hover svg{transform:translate(2px,-2px)}
+    .links{gap:22px;flex-wrap:wrap}
+    .links>span{font-size:13px;font-weight:600;color:#c7e8df}
+    label{font-size:14px;font-weight:650}
+    .entry{border:1px solid #bfd3d0;background:#f6fafa;margin:8px 0 10px;padding:5px;gap:4px;border-radius:11px}
+    input{min-width:0;flex:1;border:0;background:transparent;color:var(--ink);padding:7px 10px;font:14px/1.6 ui-monospace,monospace}
+    .copy{gap:7px;background:white;padding:7px 13px;border:1px solid var(--line);border-radius:7px;font-size:14px}
+    .copy svg{width:17px}
+    .note,footer{font-size:14px;color:var(--quiet)}
+    .guide{border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);gap:28px;padding-top:28px}
+    .step{display:flex;gap:10px;align-items:center;font-size:16px;margin:0 0 10px;line-height:1.4}
+    .step span:first-child{font:650 14px/28px system-ui;color:#07635d;background:#dbf6ed;width:28px;flex:none;text-align:center;border-radius:50%}
+    footer{padding:20px 0 34px;flex-wrap:wrap}
+    .mark{white-space:nowrap}
+    @media(max-width:650px){
+      main,header,footer{width:calc(100% - 28px)}
+      header{padding:19px 6px}
+      .hero{padding-block:33px}
+      .links{gap:12px;flex-direction:column;align-items:start}
+      .guide{grid-template-columns:1fr;gap:21px}
+      .step{margin-bottom:5px}
+      nav{gap:15px}
+      section{padding:24px 20px}
+      footer{padding-inline:4px;gap:10px}
+      .copy{padding:8px}
+      .copy svg{display:none}
+      .entry{flex-wrap:wrap}
+      input{font-size:13px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="-2 -2 68 68" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round">
+        <path stroke-width="4" d="M9 5 55 10Q62 11 62 18V42Q62 47 55 48V60L44 49 10 51Q2 51 2 43V13Q2 4 9 5Z"/>
+        <path stroke-width="5.5" d="M41 25a9 9 0 0 0-18 0v3a9 9 0 0 0 18 0ZM35 32l7 7"/>
+      </svg>
+      VRCQ
+    </div>
+    <nav><a href="https://github.com/geniro-art/vrcq-for-unity">GitHub</a><button id="language" type="button">English</button></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <h1>VRCQ <span>for Unity</span></h1>
+      <p data-en="Build your VRChat avatar and its Expressions Menu appears in VRCQ. Browse the same folders and control expressions and accessories from your PC.">アバターのビルド時に Expression メニューを VRCQ に保存。いつもの階層から、表情や衣装を PC で操作できます。</p>
+      <div class="links">
+        <a class="action" href="vcc://vpm/addRepo?url=https%3A%2F%2Fgeniro-art.github.io%2Fvrcq-for-unity%2Findex.json">
+          <span data-en="Add to VCC / ALCOM">VCC・ALCOM に追加</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19 19 5M5 5h14v14"/></svg>
+        </a>
+        <span>Windows · Unity 2022.3 · Avatars SDK 3.10.5+</span>
+      </div>
+    </section>
+    <section>
+      <label for="url" data-en="VPM repository URL">VPM リポジトリ URL</label>
+      <div class="entry">
+        <input id="url" readonly spellcheck="false" value="https://geniro-art.github.io/vrcq-for-unity/index.json">
+        <button class="copy" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H6a3 3 0 0 0-3 3v9h2"/></svg>
+          <span aria-live="polite" data-en="Copy">コピー</span>
+        </button>
+      </div>
+      <p class="note" data-en="If your package manager does not open, paste this URL into its Add Repository dialog.">アプリが開かない場合は、この URL をコピーしてリポジトリの追加画面に貼り付けてください。</p>
+    </section>
+    <section class="guide">
+      <div><h2 class="step"><span>1</span><span data-en="Install the package">プロジェクトに追加</span></h2>
+        <p class="note" data-en="Install VRCQ for Unity in the avatar project. No component or switch is required.">アバターのプロジェクトに VRCQ for Unity を追加します。コンポーネントや初期設定は不要です。</p></div>
+      <div><h2 class="step"><span>2</span><span data-en="Build for Windows">Windows 向けにビルド</span></h2>
+        <p class="note" data-en="Use Build &amp; Test or upload as usual. The processed menu is saved on this PC after success.">Build &amp; Test またはアップロードに成功すると、処理後のメニューがこの PC に保存されます。</p></div>
+      <div><h2 class="step"><span>3</span><span data-en="Open Expressions">Expression操作を開く</span></h2>
+        <p class="note" data-en="Enable OSC in VRChat, equip the avatar and open a version of VRCQ that supports Expressions.">VRChat で OSC を有効にしてアバターを着替えると、対応版の VRCQ にタブが表示されます。</p></div>
+    </section>
+  </main>
+  <footer>
+    <span data-en="An unofficial project independent of VRChat Inc.">VRCQ は VRChat Inc. とは無関係の非公式ツールです。</span>
+    <a class="mark" href="https://github.com/geniro-art/vrcq-for-unity/blob/main/LICENSE" data-en="License: MIT">ライセンス: MIT</a>
+  </footer>
+  <script>
+    const language = document.querySelector('#language')
+    const url = document.querySelector('#url')
+    const copy = document.querySelector('.copy')
+    const labels = [...document.querySelectorAll('[data-en]')]
+    let english = !navigator.language.toLowerCase().startsWith('ja')
+    let timer
+    for (const label of labels) label.dataset.ja = label.textContent
+    function render() {
+      const lang = english ? 'en' : 'ja'
+      document.documentElement.lang = lang
+      language.textContent = english ? '日本語' : 'English'
+      for (const label of labels) label.textContent = label.dataset[lang]
+    }
+    language.onclick = () => { english = !english; render() }
+    url.onclick = () => url.select()
+    copy.onclick = async () => {
+      const message = copy.querySelector('span')
+      try {
+        await navigator.clipboard.writeText(url.value)
+        message.textContent = english ? 'Copied' : 'コピー済み'
+      } catch {
+        url.focus()
+        url.select()
+        message.textContent = 'Ctrl + C'
+      }
+      clearTimeout(timer)
+      timer = setTimeout(render, 2000)
+    }
+    render()
+  </script>
+</body>
+</html>
