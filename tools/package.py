@@ -4,6 +4,7 @@ import io
 import json
 import re
 import zipfile
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,12 +30,17 @@ def package_info():
             (ROOT / "LICENSE").read_bytes() == (PACKAGE / "LICENSE.txt").read_bytes(), "License mismatch")
     pins = json.loads((ROOT / "unity-dependencies.json").read_bytes())["dependencies"]
     require(all(pins.get(k) == v for k, v in info["dependencies"].items()), "Unity dependency mismatch")
-    require(info["vpmDependencies"]["com.vrchat.avatars"] == ">=" + pins["com.vrchat.avatars"],
-            "Avatars SDK dependency mismatch")
+    for package in ("com.vrchat.avatars", "nadena.dev.ndmf"):
+        require(info["vpmDependencies"].get(package) == ">=" + pins[package],
+                f"{package} dependency mismatch")
     return filename, info
 
 
-def build():
+def build(version):
+    # Unity can miss changed assembly definitions when upgrades preserve mtimes.
+    # Keep ZIPs reproducible per version. ZIP timestamps have two-second precision.
+    major, minor, patch = map(int, version.split("."))
+    stamp = datetime(2026 + major, 1, 1) + timedelta(days=minor, seconds=2 * patch)
     files = {}
     guids = set()
     for path in sorted(PACKAGE.rglob("*")):
@@ -56,7 +62,7 @@ def build():
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as out:
         for name, contents in files.items():
-            entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            entry = zipfile.ZipInfo(name, stamp.timetuple()[:6])
             entry.create_system = 3
             entry.external_attr = 0o100644 << 16
             out.writestr(entry, contents, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
@@ -67,7 +73,7 @@ def build():
 
 def main():
     filename, info = package_info()
-    data = build()
+    data = build(info["version"])
     info["zipSHA256"] = hashlib.sha256(data).hexdigest()
     listing = {
         "name": "VRCQ for Unity",

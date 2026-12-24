@@ -2,6 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Runtime.CompilerServices;
+using Newtonsoft.Json;
+using VRC.SDK3.Avatars.ScriptableObjects;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -13,15 +19,23 @@ using VRC.SDKBase.Editor.BuildPipeline;
 
 namespace VRCQ.Editor
 {
-    // Read the processed build copy after tools such as Modular Avatar. Never
-    // mutate the avatar or cancel a build if a local export cannot be made.
+    // Read the final menu after NDMF and any remaining SDK preprocessors.
+    // An invalid build configuration must not silently produce a broken avatar.
     internal sealed class VRCQFinalMenu : IVRCSDKPreprocessAvatarCallback
     {
         public int callbackOrder => int.MaxValue;
         public bool OnPreprocessAvatar(GameObject avatarGameObject)
         {
-            VRCQUpload.CaptureMenu(avatarGameObject);
-            return true;
+            try
+            {
+                VRCQUpload.CaptureMenu(avatarGameObject);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[VRCQ] " + e.Message, avatarGameObject);
+                return false;
+            }
         }
     }
 
@@ -29,12 +43,20 @@ namespace VRCQ.Editor
     internal static class VRCQUpload
     {
         private static string buildingId;
-        private static bool built;
         private static IVRCSdkAvatarBuilderApi builder;
         private static VRCQBundle pending;
-        private static string testId;
-        private static bool uploading;
-        private static JObject expressions;
+        // Bridge NDMF and the final SDK callback by build copy. A failed build
+        // cannot leak its output into a later build of the same blueprint.
+        private sealed class Prepared
+        {
+            internal VRCExpressionParameters parameters;
+            internal Action<JObject> shapes;
+        }
+        private static readonly ConditionalWeakTable<GameObject, Prepared> prepared =
+            new ConditionalWeakTable<GameObject, Prepared>();
+        private const int ChunkSize = 208;
+        private const int MaxChunks = 256;
+        private const string Prefix = "VRCQ_M1_";
 
         static VRCQUpload()
         {
@@ -60,34 +82,26 @@ namespace VRCQ.Editor
             if (builder != null)
             {
                 builder.OnSdkBuildStart -= Capture;
-                builder.OnSdkBuildSuccess -= Built;
-                builder.OnSdkBuildError -= Cancel;
-                builder.OnSdkUploadStart -= Uploading;
-                builder.OnSdkUploadSuccess -= Uploaded;
-                builder.OnSdkUploadFinish -= Cancel;
-                builder.OnSdkUploadError -= Cancel;
+                builder.OnSdkBuildSuccess -= Reset;
+                builder.OnSdkBuildError -= Reset;
             }
             Reset();
             builder = next;
             builder.OnSdkBuildStart += Capture;
-            builder.OnSdkBuildSuccess += Built;
-            builder.OnSdkBuildError += Cancel;
-            builder.OnSdkUploadStart += Uploading;
-            builder.OnSdkUploadSuccess += Uploaded;
-            builder.OnSdkUploadFinish += Cancel;
-            builder.OnSdkUploadError += Cancel;
+            builder.OnSdkBuildSuccess += Reset;
+            builder.OnSdkBuildError += Reset;
         }
 
-        private static void Cancel(object sender, string message) => Reset();
-
-        private static void Reset()
+        private static void Reset(object sender = null, string message = null)
         {
             buildingId = null;
-            built = false;
             pending = null;
-            expressions = null;
-            testId = null;
-            uploading = false;
+        }
+
+        internal static void Prepare(GameObject copy, VRCExpressionParameters parameters, Action<JObject> shapes)
+        {
+            prepared.Remove(copy);
+            prepared.Add(copy, new Prepared { parameters = parameters, shapes = shapes });
         }
 
         private static void Capture(object sender, object target)
@@ -98,10 +112,6 @@ namespace VRCQ.Editor
                 if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64 ||
                     !(target is GameObject root)) return;
                 buildingId = root.GetComponent<PipelineManager>()?.blueprintId ?? "";
-                // The SDK assigns a test blueprint before OnSdkBuildStart.
-                // A publish build must wait for its separate upload-success event.
-                if (VRC_SdkBuilder.ActiveBuildType == VRC_SdkBuilder.BuildType.Test)
-                    testId = buildingId;
                 // Broken author presets must not suppress the generated menu.
                 try { pending = Collect(root); }
                 catch (Exception e) { Warn(e); }
@@ -111,47 +121,80 @@ namespace VRCQ.Editor
 
         internal static void CaptureMenu(GameObject copy)
         {
-            try
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64) return;
+            var avatar = copy.GetComponent<VRCAvatarDescriptor>();
+            if (!avatar) return;
+            string id = copy.GetComponent<PipelineManager>()?.blueprintId;
+            if (string.IsNullOrEmpty(id)) id = buildingId ?? "";
+            if (id.Length != 0 && !VRCQBundle.ValidId(id)) return;
+            if (!string.IsNullOrEmpty(buildingId) && buildingId != id) return;
+
+            if (!prepared.TryGetValue(copy, out var output))
             {
-                if (buildingId == null || built || uploading) return;
-                var descriptor = copy.GetComponent<VRCAvatarDescriptor>();
-                if (descriptor == null) return;
-                var id = copy.GetComponent<PipelineManager>()?.blueprintId;
-                if (!string.IsNullOrEmpty(id) && buildingId.Length != 0 && buildingId != id) return;
-                expressions = ExpressionExport.Capture(descriptor);
+                if (buildingId != null)
+                    throw new InvalidOperationException("NDMF did not process this avatar. Enable Apply on Build in NDMF.");
+                return;
             }
-            catch (Exception e) { expressions = null; Warn(e); }
-        }
-
-        private static void Built(object sender, string bundlePath)
-        {
-            built = buildingId != null;
-            if (testId != null) Complete(testId);
-        }
-
-        private static void Uploading(object sender, EventArgs args) => uploading = built;
-
-        private static void Uploaded(object sender, string id)
-        {
-            if (uploading) Complete(id);
-            else Reset();
-        }
-
-        private static void Complete(string id)
-        {
-            var expected = buildingId;
-            var snapshot = pending;
-            var menu = expressions;
+            prepared.Remove(copy);
+            var icons = new ExpressionIcons();
+            var menu = ExpressionExport.Capture(avatar, icons);
+            output.shapes?.Invoke(menu);
+            menu["avatar"] = id;
+            var controls = pending?.Manifests ?? new JArray();
             Reset();
-            if (expected == null || (expected.Length != 0 && expected != id) || !VRCQBundle.ValidId(id)) return;
-            try { if (snapshot != null) Save(snapshot, id); }
-            catch (Exception e) { Warn(e); }
-            try { if (menu != null) ExpressionExport.Save(LocalDirectory(), id, menu); }
-            catch (Exception e) { Warn(e); }
+            if (!menu["menus"].HasValues && !controls.HasValues) return;
+            if (controls.Any(m => !string.IsNullOrEmpty((string)m["avatar"]) && (string)m["avatar"] != id))
+                throw new InvalidDataException("Manifest belongs to a different avatar.");
+
+            // The SDK may assign a new blueprint after preprocessing. In that case
+            // the reader binds this document to the ID from the same OSCQuery tree.
+            var document = new JObject {
+                ["version"] = 1, ["avatar"] = id, ["manifests"] = controls,
+                ["expressions"] = menu["menus"].HasValues ? menu : null
+            };
+            var original = avatar.customExpressions && avatar.expressionParameters
+                ? avatar.expressionParameters
+                : AssetDatabase.LoadAssetAtPath<VRCExpressionParameters>(ShapeKeys.Samples + "Expressions Menu/DefaultExpressionParameters.asset");
+            if (!original) throw new InvalidDataException("Missing expression parameters.");
+            var existing = original.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>();
+            if (existing.Any(p => p?.name?.StartsWith(Prefix, StringComparison.Ordinal) == true))
+                throw new InvalidDataException(Prefix + " is reserved for the VRCQ avatar manifest.");
+            int available = Math.Min(MaxChunks, ShapeKeys.MaxParameters - existing.Length);
+            string encoded = icons.Fit(available * ChunkSize, () => Encode(document));
+            int count = (encoded.Length + ChunkSize - 1) / ChunkSize;
+            if (count > available)
+                throw new InvalidDataException($"VRCQ avatar manifest needs {count} local parameters, {available} available.");
+
+            // A later plugin may have replaced the parameter asset. Keep all its
+            // final fields and append metadata only to our own NDMF asset.
+            var parameters = output.parameters;
+            if (!parameters) throw new InvalidDataException("Missing NDMF parameter asset.");
+            if (original != parameters) EditorUtility.CopySerialized(original, parameters);
+            var parts = Enumerable.Range(0, count).Select(i => new VRCExpressionParameters.Parameter {
+                name = $"{Prefix}{i:D4}_{count:D4}_" + encoded.Substring(i * ChunkSize, Math.Min(ChunkSize, encoded.Length - i * ChunkSize)),
+                valueType = VRCExpressionParameters.ValueType.Bool, networkSynced = false, saved = false
+            });
+            parameters.parameters = existing.Concat(parts).ToArray();
+            EditorUtility.SetDirty(parameters);
+            AssetDatabase.SaveAssetIfDirty(parameters);
+            if (!avatar.customExpressions)
+                avatar.expressionsMenu = AssetDatabase.LoadAssetAtPath<VRCExpressionsMenu>(ShapeKeys.Samples + "Expressions Menu/DefaultExpressionsMenu.asset");
+            avatar.expressionParameters = parameters;
+            avatar.customExpressions = true;
+            Debug.Log($"[VRCQ] Embedded avatar manifest in {count} local parameters ({controls.Count} presets, {icons.Table.Count} icons).", copy);
         }
 
-        private static void Warn(Exception e) =>
-            Debug.LogWarning("[VRCQ] Local settings were not updated. " + e.Message);
+        private static string Encode(JObject document)
+        {
+            var bytes = Encoding.UTF8.GetBytes(document.ToString(Formatting.None));
+            if (bytes.Length > 8 * 1024 * 1024) return null;
+            using var stream = new MemoryStream();
+            using (var gzip = new GZipStream(stream, System.IO.Compression.CompressionLevel.Optimal, true))
+                gzip.Write(bytes, 0, bytes.Length);
+            return Convert.ToBase64String(stream.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+
+        private static void Warn(Exception e) => Debug.LogWarning("[VRCQ] " + e.Message);
 
         private static string LocalDirectory()
         {

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using com.vrcfury.api;
@@ -53,8 +54,13 @@ public static class ExpressionProbe
         upload.GetMethod("Capture", PrivateStatic).Invoke(null, new object[] { null, avatar });
         if (!VRCBuildPipelineCallbacks.OnPreprocessAvatar(avatar))
             throw new Exception("Avatar preprocessing failed");
-        var data = (JObject)upload.GetField("expressions", PrivateStatic).GetValue(null);
-        upload.GetMethod("Reset", PrivateStatic).Invoke(null, null);
+        var names = descriptor.expressionParameters.parameters.Select(p => p.name)
+            .Where(name => name.StartsWith("VRCQ_M1_", StringComparison.Ordinal)).OrderBy(name => name, StringComparer.Ordinal);
+        var text = string.Concat(names.Select(name => name.Substring(18))).Replace('-', '+').Replace('_', '/');
+        using var bytes = new MemoryStream(Convert.FromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '=')));
+        using var gzip = new GZipStream(bytes, CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip);
+        var data = (JObject)JObject.Parse(reader.ReadToEnd())["expressions"];
         if (data == null) throw new Exception("Missing menu");
         var root = data["menus"][0];
         var toggle = root.Single(c => (string)c["label"] == "MA test");

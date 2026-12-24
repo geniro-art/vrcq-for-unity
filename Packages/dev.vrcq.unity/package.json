@@ -1,20 +1,21 @@
 {
   "name": "dev.vrcq.unity",
   "displayName": "VRCQ for Unity",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "license": "MIT",
   "unity": "2022.3",
-  "description": "Automatically export the final VRChat Expressions Menu and local OSC control manifests to VRCQ for Windows.",
+  "description": "Link the VRChat Expressions Menu to VRCQ for Windows, with optional local and synced ShapeKey controls.",
   "dependencies": {
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   },
   "vpmDependencies": {
-    "com.vrchat.avatars": ">=3.10.5"
+    "com.vrchat.avatars": ">=3.10.5",
+    "nadena.dev.ndmf": ">=1.15.3"
   },
   "author": {
     "name": "geniroart",
     "url": "https://github.com/geniro-art"
   },
   "documentationUrl": "https://github.com/geniro-art/vrcq-for-unity",
-  "url": "https://github.com/geniro-art/vrcq-for-unity/releases/download/v0.1.0/dev.vrcq.unity-0.1.0.zip"
+  "url": "https://github.com/geniro-art/vrcq-for-unity/releases/download/v0.0.1/dev.vrcq.unity-0.0.1.zip"
 }

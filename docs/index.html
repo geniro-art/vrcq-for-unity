@@ -77,13 +77,13 @@
   <main>
     <section class="hero">
       <h1>VRCQ <span>for Unity</span></h1>
-      <p data-en="Build your VRChat avatar and its Expressions Menu appears in VRCQ. Browse the same folders and control expressions and accessories from your PC.">アバターのビルド時に Expression メニューを VRCQ に保存。いつもの階層から、表情や衣装を PC で操作できます。</p>
+      <p data-en="Build your VRChat avatar and its Expressions Menu appears in VRCQ. Browse the same folders and control expressions and accessories from your PC.">ビルド時に Expression メニューをアバターに組み込みます。いつもの階層から、表情や衣装を PC で操作できます。</p>
       <div class="links">
         <a class="action" href="vcc://vpm/addRepo?url=https%3A%2F%2Fgeniro-art.github.io%2Fvrcq-for-unity%2Findex.json">
           <span data-en="Add to VCC / ALCOM">VCC・ALCOM に追加</span>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19 19 5M5 5h14v14"/></svg>
         </a>
-        <span>Windows · Unity 2022.3 · Avatars SDK 3.10.5+</span>
+        <span>Windows · Unity 2022.3 · Avatars SDK 3.10.5+ · NDMF 1.15.3+</span>
       </div>
     </section>
     <section>
@@ -96,12 +96,13 @@
         </button>
       </div>
       <p class="note" data-en="If your package manager does not open, paste this URL into its Add Repository dialog.">アプリが開かない場合は、この URL をコピーしてリポジトリの追加画面に貼り付けてください。</p>
+      <p class="note"><span data-en="If NDMF is unavailable, also register">NDMF が見つからない場合は、こちらも登録してください。</span> <a href="vcc://vpm/addRepo?url=https%3A%2F%2Fvpm.nadena.dev%2Fvpm.json">https://vpm.nadena.dev/vpm.json</a></p>
     </section>
     <section class="guide">
       <div><h2 class="step"><span>1</span><span data-en="Install the package">プロジェクトに追加</span></h2>
-        <p class="note" data-en="Install VRCQ for Unity in the avatar project. No component or switch is required.">アバターのプロジェクトに VRCQ for Unity を追加します。コンポーネントや初期設定は不要です。</p></div>
+        <p class="note" data-en="Install VRCQ for Unity and its NDMF dependency in the avatar project. Modular Avatar is optional.">アバターのプロジェクトに VRCQ for Unity と依存パッケージの NDMF を追加します。Modular Avatar は任意です。</p></div>
       <div><h2 class="step"><span>2</span><span data-en="Build for Windows">Windows 向けにビルド</span></h2>
-        <p class="note" data-en="Use Build &amp; Test or upload as usual. The processed menu is saved on this PC after success.">Build &amp; Test またはアップロードに成功すると、処理後のメニューがこの PC に保存されます。</p></div>
+        <p class="note" data-en="Use Build &amp; Test or upload as usual. The avatar carries the processed menu so you can use VRCQ on another PC after upload.">処理後のメニューがアバターに入ります。アップロード後は別の PC でも VRCQ から操作できます。</p></div>
       <div><h2 class="step"><span>3</span><span data-en="Open Expressions">Expression操作を開く</span></h2>
         <p class="note" data-en="Enable OSC in VRChat, equip the avatar and open a version of VRCQ that supports Expressions.">VRChat で OSC を有効にしてアバターを着替えると、対応版の VRCQ にタブが表示されます。</p></div>
     </section>

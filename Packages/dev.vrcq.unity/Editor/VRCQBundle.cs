@@ -16,6 +16,7 @@ namespace VRCQ.Editor
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         private readonly string expectedId;
         private readonly JArray manifests = new JArray();
+        internal JArray Manifests => manifests;
         private int bytes;
 
         internal VRCQBundle(string expectedId) => this.expectedId = expectedId;
@@ -98,7 +99,10 @@ namespace VRCQ.Editor
                 string kind = Text(c["kind"]);
                 if (kind == "hold" || kind == "toggle")
                 {
-                    Require(string.IsNullOrEmpty((string)c["key"]) && ValidKey(Text(pair.Value)),
+                    var shortcut = Text(pair.Value);
+                    bool zeroKey = (pair.Name == "LR_ZeroDown" && shortcut == "H") ||
+                                   (pair.Name == "LR_ZeroUp" && shortcut == "J");
+                    Require(string.IsNullOrEmpty((string)c["key"]) && (ValidKey(shortcut) || zeroKey),
                         "Invalid or duplicate key");
                     continue;
                 }

@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
@@ -19,9 +18,6 @@ namespace VRCQ.Editor
         private const int Limit = 8 * 1024 * 1024;
         private readonly List<VRCExpressionsMenu> pending = new List<VRCExpressionsMenu>();
         private readonly Dictionary<VRCExpressionsMenu, int> ids = new Dictionary<VRCExpressionsMenu, int>();
-        private readonly Dictionary<Texture2D, int> images = new Dictionary<Texture2D, int>();
-        private readonly JArray icons = new JArray();
-        private int iconBytes;
 
         private int Index(VRCExpressionsMenu menu)
         {
@@ -32,14 +28,14 @@ namespace VRCQ.Editor
             return pending.Count - 1;
         }
 
-        internal static JObject Capture(VRCAvatarDescriptor avatar)
+        internal static JObject Capture(VRCAvatarDescriptor avatar, ExpressionIcons icons)
         {
             var export = new ExpressionExport();
             var menus = new JArray();
             var types = new JObject();
             var result = new JObject
             {
-                ["version"] = 1, ["menus"] = menus, ["types"] = types, ["icons"] = export.icons
+                ["version"] = 1, ["menus"] = menus, ["types"] = types, ["icons"] = icons.Table
             };
             var root = avatar.expressionsMenu;
             if (!avatar.customExpressions || root == null || root.controls == null || root.controls.Count == 0)
@@ -75,47 +71,11 @@ namespace VRCQ.Editor
                         item["axes"] = new JArray(control.subParameters.Select(p => p?.name ?? ""));
                     if (control.labels != null && control.labels.Length > 0)
                         item["labels"] = new JArray(control.labels.Select(p => p.name ?? ""));
-                    if (control.icon != null && export.Icon(control.icon) is int icon)
-                        item["icon"] = icon;
+                    if (control.icon != null) icons.Add(control.icon, item);
                     controls.Add(item);
                 }
             }
             return result;
-        }
-
-        // Read a small preview from the processed texture without changing its importer.
-        private int? Icon(Texture2D source)
-        {
-            if (images.TryGetValue(source, out int index)) return index;
-            if (iconBytes >= Limit * 3 / 4 || Application.isBatchMode) return null;
-            var previous = RenderTexture.active;
-            RenderTexture target = null;
-            Texture2D preview = null;
-            try
-            {
-                target = RenderTexture.GetTemporary(64, 64, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                Graphics.Blit(source, target);
-                RenderTexture.active = target;
-                preview = new Texture2D(64, 64, TextureFormat.RGBA32, false);
-                preview.ReadPixels(new Rect(0, 0, 64, 64), 0, 0);
-                string png = Convert.ToBase64String(preview.EncodeToPNG());
-                if (png.Length > 32768) return null;
-                iconBytes += png.Length;
-                images[source] = icons.Count;
-                icons.Add(png);
-                return icons.Count - 1;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[VRCQ] Could not read a menu icon. " + e.Message);
-                return null;
-            }
-            finally
-            {
-                RenderTexture.active = previous;
-                if (target != null) RenderTexture.ReleaseTemporary(target);
-                if (preview != null) UnityEngine.Object.DestroyImmediate(preview);
-            }
         }
 
         // The caller has checked the final blueprint ID against the build snapshot.

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
@@ -16,6 +17,16 @@ using VRCQ.Editor;
 using VRC.SDK3.Avatars.ScriptableObjects;
 using VRC.SDK3.Avatars.Components;
 using MenuItemData = VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu.Control;
+
+namespace VRCQ.Editor
+{
+    internal static class ShapeKeys
+    {
+        internal const int MaxParameters = 8192;
+        internal const string Samples = "Samples/";
+    }
+
+}
 
 internal static class Simulator
 {
@@ -84,107 +95,202 @@ internal static class Simulator
         sub.controls.Add(new MenuItemData { name = "Smile", type = MenuItemData.ControlType.Toggle,
             parameter = new MenuItemData.Parameter { name = "Expression" }, value = 3 });
         sub.controls.Add(new MenuItemData { name = "Back", type = MenuItemData.ControlType.SubMenu, subMenu = tree });
-        Check(final.OnPreprocessAvatar(mod), "Never abort");
-        Check(!File.Exists(menuPath), "No menu written before success");
-        Check(!File.Exists(path), "Nothing saved on test start");
+        var source = descriptor.expressionParameters;
+        bool Process()
+        {
+            if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.StandaloneWindows64)
+                VRCQUpload.Prepare(mod, new VRCExpressionParameters(), null);
+            return final.OnPreprocessAvatar(mod);
+        }
+        JObject ReadCopy(int existing = 1)
+        {
+            Check(source.parameters.Length == existing && descriptor.expressionParameters != source, "Source asset untouched");
+            var parts = descriptor.expressionParameters.parameters.Skip(existing).ToArray();
+            Check(parts.Length > 0 && parts.All(p => !p.networkSynced && !p.saved &&
+                p.valueType == VRCExpressionParameters.ValueType.Bool && p.name.Length <= 226), "Local metadata");
+            var text = string.Concat(parts.Select((part, index) => {
+                var header = $"VRCQ_M1_{index:D4}_{parts.Length:D4}_";
+                Check(part.name.StartsWith(header, StringComparison.Ordinal), "Contiguous chunk");
+                return part.name.Substring(header.Length);
+            })).Replace('-', '+').Replace('_', '/');
+            using var stream = new MemoryStream(Convert.FromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '=')));
+            using var gzip = new GZipStream(stream, CompressionMode.Decompress);
+            using var reader = new StreamReader(gzip);
+            var result = JObject.Parse(reader.ReadToEnd());
+            descriptor.expressionParameters = source;
+            return result;
+        }
+        Check(Process(), "Test preprocessing");
         sdk.BuildError();
-        sdk.Built();
-        Check(!File.Exists(path) && !File.Exists(menuPath), "Failed build ignored");
+        descriptor.expressionParameters = source;
+        Check(!File.Exists(path) && !File.Exists(menuPath), "Failed build has no side effects");
+        // A different build copy with the same blueprint must never inherit a failed build's state.
         sdk.Begin(root, true);
-        final.OnPreprocessAvatar(mod);
+        var abandoned = new GameObject { manager = root.manager };
+        VRCQUpload.Prepare(abandoned, new VRCExpressionParameters(), null);
+        sdk.BuildError();
+        sdk.Begin(root, true);
+        Reject(() => final.OnPreprocessAvatar(mod), "Missing NDMF pass not reported");
+        Check(descriptor.expressionParameters == source, "Unrelated copy modified");
+        sdk.BuildError();
+
+        // A post-NDMF plugin can replace the parameter asset before the final SDK callback.
+        sdk.Begin(root, true);
+        var output = new VRCExpressionParameters();
+        VRCQUpload.Prepare(mod, output, null);
+        var late = new VRCExpressionParameters { parameters = new[] { new VRCExpressionParameters.Parameter {
+            name = "Expression", valueType = VRCExpressionParameters.ValueType.Float } } };
+        descriptor.expressionParameters = late;
+        Check(final.OnPreprocessAvatar(mod), "Final menu failed");
+        Check(descriptor.expressionParameters == output && late.parameters.Length == 1 &&
+            output.parameters[0].valueType == VRCExpressionParameters.ValueType.Float, "Overwrote or dropped late parameters");
+        Check((string)ReadCopy()["expressions"]["types"]["Expression"] == "Float", "Stale parameter type");
+        Check(final.OnPreprocessAvatar(mod) && descriptor.expressionParameters == source, "NDMF output used twice");
+        sdk.Built();
+        sdk.Begin(root, true);
+        Process();
         sub.controls[0].value = 9;
         sdk.Built();
-        var firstMenu = File.ReadAllText(menuPath);
-        var menuData = JObject.Parse(firstMenu);
+        var bundle = ReadCopy();
+        var menuData = bundle["expressions"];
         Check((string)menuData["avatar"] == Id && (string)menuData["types"]["Expression"] == "Int", "Types and ID exported");
         var menus = menuData["menus"];
         Check(menus.Count() == 2 && (int)menus[0][0]["menu"] == 1 && (int)menus[0][1]["menu"] == 1 &&
             (int)menus[1][1]["menu"] == 0, "Shared and recursive menus exported once");
         Check((string)menus[1][0]["label"] == "Smile" && (float)menus[1][0]["value"] == 3, "Snapshot of final copy");
-        var first = File.ReadAllText(path);
-        var bundle = JObject.Parse(first);
         Check((string)bundle["avatar"] == Id && (int)bundle["version"] == 1, "Build and Test linked");
         Check(bundle["manifests"].Count() == 1 && (string)bundle["manifests"][0]["name"] == "Emotes",
             "Only one active companion, no component");
         root.components.Add(marker);
         sdk.Begin(root, false);
-        final.OnPreprocessAvatar(mod);
-        sdk.Built();
-        Check(first == File.ReadAllText(path), "Publish build alone does not sync");
-        sdk.Uploading();
-        sdk.UploadError();
-        sdk.Uploaded(Id);
-        Check(first == File.ReadAllText(path) && firstMenu == File.ReadAllText(menuPath), "Failed upload ignored");
-        sdk.Begin(root, false);
-        sdk.Built();
-        sdk.Uploading();
-        sdk.Uploaded(Other);
-        Check(!File.Exists(other), "Mismatching ID rejected");
-        sdk.Begin(root, false);
-        sdk.Built();
         marker.controls[0].parameter = "ChangedAfterBuild";
+        Process();
+        sdk.Built();
         sdk.Uploading();
         sdk.Uploaded(Id);
-        var second = File.ReadAllText(path);
-        var manifests = JObject.Parse(second)["manifests"];
+        var manifests = ReadCopy()["manifests"];
         Check(manifests.Count() == 2, "Marker and companion combined");
         Check((string)manifests[0]["controls"][0]["address"] == "/avatar/parameters/Lamp" &&
             (string)manifests[0]["controls"][0]["key"] == "MouseLeft", "Pre-build snapshot used");
+        Check(!File.Exists(path) && !File.Exists(menuPath), "No desktop export even on successful upload");
         root.manager.blueprintId = "";
         sdk.Begin(root, false);
-        final.OnPreprocessAvatar(mod);
+        Process();
         sdk.Built();
         sdk.Uploading();
         sdk.Uploaded(Other);
-        Check(File.Exists(other) && File.Exists(Path.Combine(data, "VRCQ", "Expressions", Other + ".json")), "New ID assigned");
+        Check((string)ReadCopy()["avatar"] == "" && !File.Exists(other), "New ID resolved by the reader");
         root.manager.blueprintId = Id;
         marker.isActiveAndEnabled = false;
         AssetDatabase.files["Assets/VRCQ Emotes.vrcq.json"] = new TextAsset("{");
         sdk.Begin(root, true);
+        Process();
         sdk.Built();
-        Check(File.ReadAllText(path) == second, "Malformed companion leaves last valid settings untouched");
-        sdk.Begin(root, true);
-        final.OnPreprocessAvatar(mod);
-        sdk.Built();
-        Check(File.ReadAllText(path) == second && (int)JObject.Parse(File.ReadAllText(menuPath))["menus"][1][0]["value"] == 9,
+        bundle = ReadCopy();
+        Check(!bundle["manifests"].HasValues && (int)bundle["expressions"]["menus"][1][0]["value"] == 9,
             "A broken hand-written manifest cannot block the final menu");
         AssetDatabase.files.Clear();
+        // Real SDK event path with synthetic texture data and different numbers of free slots.
+        var artwork = new VRCExpressionsMenu();
+        descriptor.expressionsMenu = artwork;
+        var original = source.parameters;
+        JObject WithIcons(int slots)
+        {
+            int existing = ShapeKeys.MaxParameters - slots;
+            source.parameters = new VRCExpressionParameters.Parameter[existing];
+            source.parameters[0] = original[0];
+            sdk.Begin(root, true);
+            Check(Process(), "Menu with icons");
+            sdk.Built();
+            int count = descriptor.expressionParameters.parameters.Length - existing;
+            Check(count <= slots && count <= 256, "Respected parameter budget");
+            if (slots == 256) Check(count > 64, "Uses available capacity beyond the old cutoff");
+            var menu = (JObject)ReadCopy(existing)["expressions"];
+            source.parameters = original;
+            Check(menu["menus"][0].Count() == artwork.controls.Count &&
+                menu["menus"][0].All(row => row["icon"] == null ||
+                    ((int)row["icon"] >= 0 && (int)row["icon"] < menu["icons"].Count())), "No lost rows or dangling icons");
+            return menu;
+        }
+        for (int i = 0; i < 6; i++)
+            artwork.controls.Add(new MenuItemData { name = "Face " + i, icon = Texture2D.Noise(i) });
+        artwork.controls.Add(new MenuItemData { name = "Same texture", icon = artwork.controls[0].icon });
+        artwork.controls.Add(new MenuItemData { name = "Same pixels", icon = Texture2D.Noise(0) });
+        var full = WithIcons(256);
+        Check(full["icons"].Count() == 6 && (int)full["menus"][0][6]["icon"] == 0 &&
+            (int)full["menus"][0][7]["icon"] == 0 &&
+            (string)full["icons"][0] == Convert.ToBase64String(artwork.controls[0].icon.EncodeToPNG()),
+            "Full quality and both kinds of deduplication");
+        var smaller = WithIcons(70);
+        Check(smaller["icons"].Count() == 6 && (string)smaller["icons"][0] != (string)full["icons"][0],
+            "Reduce previews before dropping images");
+        var partial = WithIcons(12);
+        Check(partial["icons"].Count() > 0 && partial["icons"].Count() < 6 &&
+            partial["menus"][0][0]["icon"] != null, "Keep shared artwork when space is scarce");
+        Check(!WithIcons(3)["icons"].HasValues, "Controls survive without artwork");
+        source.parameters = new VRCExpressionParameters.Parameter[ShapeKeys.MaxParameters];
+        sdk.Begin(root, true);
+        Reject(() => Process(), "No room for required fields");
+        sdk.BuildError();
+        source.parameters = original;
+
+        UnityEditor.PackageManager.PackageInfo.Root = data;
+        const string svg = "<svg xmlns='http://www.w3.org/2000/svg'><path fill='url(#a)' d='M0 0h1'/></svg>";
+        File.WriteAllText(Path.Combine(data, "Fear.vrcq.svg"), svg);
+        File.WriteAllText(Path.Combine(data, "Smile.svg"), svg);
+        artwork.controls.Clear();
+        foreach (var name in new[] { "Fear.png", "Smile.svg", "Unsafe.png", "Broken.png", "Missing.png" })
+        {
+            var texture = Texture2D.Noise(12);
+            texture.path = "Packages/test/" + name;
+            artwork.controls.Add(new MenuItemData { name = name, icon = texture });
+        }
+        File.WriteAllText(Path.Combine(data, "Unsafe.vrcq.svg"), svg.Replace("url(#a)", "url(https://invalid.example)"));
+        File.WriteAllText(Path.Combine(data, "Broken.vrcq.svg"), "<!DOCTYPE svg>" + svg);
+        UnityEngine.SystemInfo.graphicsDeviceType = UnityEngine.Rendering.GraphicsDeviceType.Null;
+        var vectors = WithIcons(128);
+        Check(vectors["icons"].Count() == 2 && (int)vectors["menus"][0][1]["icon"] == 0 &&
+            System.Text.Encoding.UTF8.GetString(Convert.FromBase64String((string)vectors["icons"][0])).Contains("url(#a)"),
+            "SVG asset and explicit sidecar precede PNG");
+        Check(vectors["menus"][0].Skip(2).All(row => (int)row["icon"] == 1) &&
+            (string)vectors["icons"][1] == Convert.ToBase64String(artwork.controls[2].icon.EncodeToPNG()),
+            "Unsafe, invalid and absent SVG use readable textures without graphics");
+        descriptor.expressionsMenu = tree;
         EditorUserBuildSettings.activeBuildTarget = BuildTarget.Android;
         sdk.Begin(root, true);
+        Process();
         sdk.Built();
-        Check(File.ReadAllText(path) == second, "Android ignored");
+        Check(descriptor.expressionParameters == source, "Android ignored");
         EditorUserBuildSettings.activeBuildTarget = BuildTarget.StandaloneWindows64;
+        descriptor.expressionsMenu = null;
         sdk.Begin(root, true);
+        Process();
         sdk.Built();
-        Check(!File.Exists(path) && File.Exists(other), "Removal prunes own bundle only");
-        sdk.Begin(root, true);
-        final.OnPreprocessAvatar(mod);
-        sdk.Built();
-        Check(!File.Exists(path) && File.Exists(menuPath), "Menu does not require any manual manifest");
-        descriptor.customExpressions = false;
-        sdk.Begin(root, true);
-        final.OnPreprocessAvatar(mod);
-        sdk.Built();
-        Check(!File.Exists(menuPath), "Remove stale menu on successful rebuild");
+        Check(descriptor.expressionParameters == source, "No empty manifest");
         child.path = "Assets/Geniro/HeavySniper/Desktop/LongrunDesktop.prefab";
         var longrun = File.ReadAllText(args[2]);
         AssetDatabase.files[Path.ChangeExtension(child.path, "vrcq.json")] = new TextAsset(longrun);
         sdk.Begin(root, false);
+        Process();
         sdk.Built();
         sdk.Uploading();
         sdk.Uploaded(Id);
-        var weapons = JObject.Parse(File.ReadAllText(path))["manifests"];
-        Check(weapons.Count() == 1 && JToken.DeepEquals(weapons[0], JObject.Parse(longrun)),
-            "Desktop prefab binds the unmodified longrun profile once after upload");
-        AssetDatabase.files.Clear();
+        bundle = ReadCopy();
+        var weapons = bundle["manifests"];
+        Check(bundle["expressions"].Type == JTokenType.Null && weapons.Count() == 1 &&
+            JToken.DeepEquals(weapons[0], JObject.Parse(longrun)), "Preset-only avatar");
+        Directory.CreateDirectory(dir);
         File.WriteAllText(path, companion);
         sdk.Begin(root, true);
         sdk.Built();
         Check(File.ReadAllText(path) == companion, "Non-bridge file retained");
         var clean = new VRCQBundle(Id);
-        Check((string)weapons[0]["bindings"]["LR_ScopeZoom"] == "Alt" &&
+        Check((string)weapons[0]["bindings"]["LR_ZeroDown"] == "H" &&
+            (string)weapons[0]["bindings"]["LR_ZeroUp"] == "J" &&
+            (string)weapons[0]["bindings"]["LR_ScopeZoom"] == "Alt" &&
             (string)weapons[0]["bindings"]["LR_Desktop"]["pulses"][1]["key"] == "T", "Unified defaults");
         Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"Alt\"", "\"Run\""))), "Unknown key");
+        Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"Alt\"", "\"H\""))), "H reserved for zero");
         Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"MouseLeft\"", "\"MouseRight\""))), "Repeated key");
         Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"modified\": 4", "\"modified\": 9"))), "Bad pulse");
         Reject(() => clean.Save(dir, "../bad"), "Traversal");
@@ -236,7 +342,7 @@ namespace UnityEngine
         public T GetComponentInParent<T>(bool all) where T:class => default;
         public T[] GetComponentsInChildren<T>(bool all) => components.OfType<T>().ToArray();
     }
-    public static class Debug { public static void Log(string s) {} public static void LogWarning(string s) {} }
+    public static class Debug { public static void LogError(string s,GameObject context) => throw new Exception(s); public static void Log(string s, GameObject context = null) {} public static void LogWarning(string s) {} }
 }
 namespace UnityEditor
 {
@@ -250,8 +356,16 @@ namespace UnityEditor
         public static bool IsAnyPrefabInstanceRoot(GameObject g) => g.path != null;
         public static string GetPrefabAssetPathOfNearestInstanceRoot(GameObject g) => g.path;
     }
+    public static class EditorUtility
+    {
+        public static void SetDirty(object asset) {}
+        public static void CopySerialized(VRCExpressionParameters from, VRCExpressionParameters to) =>
+            to.parameters = from.parameters.ToArray();
+    }
     public static class AssetDatabase
     {
+        public static string GetAssetPath(Texture2D asset) => asset.path;
+        public static void SaveAssetIfDirty(object asset) {}
         public static Dictionary<string, TextAsset> files = new Dictionary<string, TextAsset>();
         public static T LoadAssetAtPath<T>(string path) where T:class =>
             files.TryGetValue(path, out var value) ? value as T : null;
@@ -284,9 +398,9 @@ namespace VRC.SDK3A.Editor
         }
         public void Built() => OnSdkBuildSuccess(this, "path");
         public void BuildError() => OnSdkBuildError(this, "error");
-        public void Uploading() => OnSdkUploadStart(this, EventArgs.Empty);
-        public void UploadError() => OnSdkUploadError(this, "error");
-        public void Uploaded(string id) { OnSdkUploadSuccess(this, id); OnSdkUploadFinish(this, ""); }
+        public void Uploading() => OnSdkUploadStart?.Invoke(this, EventArgs.Empty);
+        public void UploadError() => OnSdkUploadError?.Invoke(this, "error");
+        public void Uploaded(string id) { OnSdkUploadSuccess?.Invoke(this, id); OnSdkUploadFinish?.Invoke(this, ""); }
     }
 }
 public static class VRCSdkControlPanel
@@ -322,27 +436,73 @@ namespace VRC.SDK3.Avatars.ScriptableObjects
     public class VRCExpressionParameters
     {
         public enum ValueType { Int, Bool, Float }
-        public class Parameter { public string name; public ValueType valueType; }
+        public static implicit operator bool(VRCExpressionParameters asset) => asset != null;
+        public class Parameter { public string name; public ValueType valueType; public bool saved; public bool networkSynced; }
         public Parameter[] parameters;
     }
 }
+namespace UnityEditor.PackageManager
+{
+    public class PackageInfo
+    {
+        public static string Root;
+        public static PackageInfo FindForAssetPath(string path) => new PackageInfo();
+        public string resolvedPath => Root;
+        public string assetPath => "Packages/test";
+    }
+}
+namespace UnityEngine.Rendering { public enum GraphicsDeviceType { Mock, Null } }
 namespace UnityEngine
 {
-    public static class Application { public static bool isBatchMode => true; }
-    public static class Object { public static void DestroyImmediate(Texture2D t) {} }
+    public static class SystemInfo { public static Rendering.GraphicsDeviceType graphicsDeviceType; }
+    public static class Object
+    {
+        public static void DestroyImmediate(Texture2D t) {}
+    }
     public enum RenderTextureFormat {ARGB32}
     public enum RenderTextureReadWrite {sRGB}
     public enum TextureFormat {RGBA32}
     public class Rect { public Rect(int a, int b, int c, int d) {} }
-    public class Texture2D {
-        public Texture2D(int a, int b, TextureFormat c, bool d) {}
-        public void ReadPixels(Rect r, int a, int b) {}
-        public byte[] EncodeToPNG() => new byte[0];
+    public struct Color32 { public byte value; }
+    public class Texture2D
+    {
+        public string path;
+        public int width, height;
+        private Color32[] pixels;
+        public Texture2D(int w, int h, TextureFormat format, bool mipmaps) { width = w; height = h; }
+        public static Texture2D Noise(int seed)
+        {
+            var bytes = new byte[64 * 64];
+            new Random(seed).NextBytes(bytes);
+            return new Texture2D(64, 64, TextureFormat.RGBA32, false) {
+                pixels = bytes.Select(b => new Color32 { value = b }).ToArray()
+            };
+        }
+        public Color32[] GetPixels32() => pixels;
+        public void SetPixels32(Color32[] data) => pixels = data;
+        public void ReadPixels(Rect r, int a, int b)
+        {
+            var source = RenderTexture.active.source;
+            pixels = Enumerable.Range(0, width * height)
+                .Select(i => source.pixels[(i / width * source.height / height) * source.width +
+                    i % width * source.width / width]).ToArray();
+        }
+        // Simulate PNG's lossless compression. Only Unity encodes actual PNGs.
+        public byte[] EncodeToPNG()
+        {
+            if (width != 64 || height != 64) throw new Exception("Wrong wire size");
+            using var buffer = new MemoryStream();
+            using (var zip = new DeflateStream(buffer, CompressionLevel.Optimal, true))
+                foreach (var pixel in pixels) zip.WriteByte(pixel.value);
+            return buffer.ToArray();
+        }
     }
-    public class RenderTexture {
+    public class RenderTexture
+    {
         public static RenderTexture active;
-        public static RenderTexture GetTemporary(int a, int b, int c, RenderTextureFormat d, RenderTextureReadWrite e) => null;
+        public Texture2D source;
+        public static RenderTexture GetTemporary(int a, int b, int c, RenderTextureFormat d, RenderTextureReadWrite e) => new RenderTexture();
         public static void ReleaseTemporary(RenderTexture t) {}
     }
-    public static class Graphics { public static void Blit(Texture2D s, RenderTexture t) {} }
+    public static class Graphics { public static void Blit(Texture2D s, RenderTexture t) => t.source = s; }
 }

@@ -38,7 +38,7 @@ with TemporaryDirectory(prefix='vrcq-unity-test-') as temp:
     if args.data:
         managed = args.data / 'Managed' / 'UnityEngine'
         api = args.data / 'UnityReferenceAssemblies' / 'unity-4.8-api'
-        base = [api / f'{name}.dll' for name in ('mscorlib', 'System', 'System.Core', 'Facades/netstandard')]
+        base = [api / f'{name}.dll' for name in ('mscorlib', 'System', 'System.Core', 'System.Xml', 'System.Xml.Linq', 'Facades/netstandard')]
         base += [managed / 'UnityEngine.CoreModule.dll']
         plugins = [args.project / 'Packages' / f'com.vrchat.{package}' / 'Runtime/VRCSDK/Plugins'
                    for package in ('base', 'avatars')]
@@ -48,7 +48,7 @@ with TemporaryDirectory(prefix='vrcq-unity-test-') as temp:
             asm = json.loads((folder / f'{name}.asmdef').read_text())
             refs = list(base)
             if name.endswith('.Editor'):
-                refs += [managed / 'UnityEngine.IMGUIModule.dll', managed / 'UnityEditor.CoreModule.dll',
+                refs += [managed / 'UnityEngine.IMGUIModule.dll', managed / 'UnityEngine.TextRenderingModule.dll', managed / 'UnityEditor.CoreModule.dll',
                          managed / 'UnityEngine.AnimationModule.dll', managed / 'UnityEngine.ImageConversionModule.dll']
             for dll in asm['precompiledReferences']:
                 refs.append(next(d / dll for d in plugins if (d / dll).is_file()))
@@ -67,6 +67,7 @@ with TemporaryDirectory(prefix='vrcq-unity-test-') as temp:
     compiler.append("-nowarn:1701")
     test = compile_cs('Simulator', [*api.glob('*.dll'), out / 'Newtonsoft.Json.dll'],
                       [bridge / 'VRCQManifest.cs', bridge / 'Editor/VRCQBundle.cs', bridge / 'Editor/VRCQUpload.cs', bridge / 'Editor/ExpressionExport.cs',
+                       bridge / 'Editor/ExpressionIcons.cs',
                        Path(__file__).with_name('Simulator.cs')], exe=True)
     test.with_suffix('.runtimeconfig.json').write_text(json.dumps({
         'runtimeOptions': {'tfm': runtime, 'framework': {'name': 'Microsoft.NETCore.App', 'version': f'{major}.0.0'}}
