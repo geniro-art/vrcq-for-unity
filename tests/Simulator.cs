@@ -267,9 +267,9 @@ internal static class Simulator
         Process();
         sdk.Built();
         Check(descriptor.expressionParameters == source, "No empty manifest");
-        child.path = "Assets/Geniro/HeavySniper/Desktop/LongrunDesktop.prefab";
-        var longrun = File.ReadAllText(args[2]);
-        AssetDatabase.files[Path.ChangeExtension(child.path, "vrcq.json")] = new TextAsset(longrun);
+        child.path = "Assets/Sample/Sample.prefab";
+        var sample = File.ReadAllText(args[2]);
+        AssetDatabase.files[Path.ChangeExtension(child.path, "vrcq.json")] = new TextAsset(sample);
         sdk.Begin(root, false);
         Process();
         sdk.Built();
@@ -278,21 +278,34 @@ internal static class Simulator
         bundle = ReadCopy();
         var weapons = bundle["manifests"];
         Check(bundle["expressions"].Type == JTokenType.Null && weapons.Count() == 1 &&
-            JToken.DeepEquals(weapons[0], JObject.Parse(longrun)), "Preset-only avatar");
+            JToken.DeepEquals(weapons[0], JObject.Parse(sample)), "Preset-only avatar");
         Directory.CreateDirectory(dir);
         File.WriteAllText(path, companion);
         sdk.Begin(root, true);
         sdk.Built();
         Check(File.ReadAllText(path) == companion, "Non-bridge file retained");
         var clean = new VRCQBundle(Id);
-        Check((string)weapons[0]["bindings"]["LR_ZeroDown"] == "H" &&
-            (string)weapons[0]["bindings"]["LR_ZeroUp"] == "J" &&
-            (string)weapons[0]["bindings"]["LR_ScopeZoom"] == "Alt" &&
-            (string)weapons[0]["bindings"]["LR_Desktop"]["pulses"][1]["key"] == "T", "Unified defaults");
-        Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"Alt\"", "\"Run\""))), "Unknown key");
-        Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"Alt\"", "\"H\""))), "H reserved for zero");
-        Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"MouseLeft\"", "\"MouseRight\""))), "Repeated key");
-        Reject(() => clean.Add(VRCQBundle.Parse(longrun.Replace("\"modified\": 4", "\"modified\": 9"))), "Bad pulse");
+        Check((string)weapons[0]["bindings"]["Sample/Near"] == "H" &&
+            (string)weapons[0]["bindings"]["Sample/Far"] == "J" &&
+            (string)weapons[0]["bindings"]["Sample/Zoom"] == "Alt" &&
+            (string)weapons[0]["bindings"]["Sample/Action"]["pulses"][1]["key"] == "T", "Unified defaults");
+        Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"Alt\"", "\"Run\""))), "Unknown key");
+        Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"Alt\"", "\"R\""))), "Key outside the distributed set");
+        Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"MouseLeft\"", "\"MouseRight\""))), "Repeated key");
+        Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"modified\":4", "\"modified\":9"))), "Bad pulse");
+        foreach (var (field, bad) in new[]
+        {
+            ("when", "{\"Sample/On\":[]}"), ("when", "{\"Sample/On\":{}}"), ("when", "{\"Sample/On\":{\"min\":2,\"max\":1}}"),
+            ("when", "{\"Sample/*\":[1]}"), ("when", "{\"Sample/On\":{\"above\":1}}"), ("controls[7].when", "{\"Sample/Tool\":[\"2\"]}"),
+            ("desktop", "false"), ("sidestep.left", "\"Sample/Right\""), ("sidestep.left", "\"Sample/Unknown\""),
+            ("sidestep.offset", "\"Sample/Zoom\""), ("sidestep.range", "2"), ("sidestep.reach", "[]"),
+            ("sidestep.reach[0].metres", "0.5"), ("sidestep.reach[0].upright", "0.9"),
+        })
+        {
+            var changed = JObject.Parse(sample);
+            changed.SelectToken(field).Replace(JToken.Parse(bad));
+            Reject(() => new VRCQBundle(Id).Add(changed), field + " " + bad);
+        }
         Reject(() => clean.Save(dir, "../bad"), "Traversal");
         Reject(() => clean.Add(VRCQBundle.Parse(companion.Replace("VRCEmote", "bad*"))), "Wildcard");
         Reject(() => clean.Add(VRCQBundle.Parse(companion.Replace("/avatar/parameters/", "/input/"))), "Wrong path");

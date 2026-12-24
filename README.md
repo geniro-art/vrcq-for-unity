@@ -1,38 +1,46 @@
+<div align="center">
+
 # VRCQ for Unity
 
-VRChat アバターの Expression Menu を [VRCQ](https://github.com/geniro-art/VRCQ) から操作するための Unity パッケージです。
+**The Unity package that connects your avatar's Expression Menu to [VRCQ](https://github.com/geniro-art/VRCQ).**
 
-アバタープロジェクトに一度追加するだけで、Windows 向けビルドでアバターにメニューが組み込まれます。アップロード後は別の PC でも、VRChat の OSC を有効にしてそのアバターを着ると、対応版の VRCQ がマニフェストを読み取ります。コンポーネントの追加や設定は不要です。
+Unofficial tool. Not affiliated with or endorsed by VRChat Inc.
 
-シェイプキーも操作する場合は、Unity の **Geniro → VRCQ → Runtime ShapeKey** で Local または Global を選択し、再ビルドします。初期状態は両方オフです。
+**English** | [日本語](README.ja.md)
 
-## 追加方法
+</div>
 
-ビルドには Avatars SDK 3.10.5 以上と NDMF 1.15.3 以上が必要です。Modular Avatar（MA）は任意です。
+## Install
 
-- **VCC・ALCOM** — NDMF が見つからない場合は [nadena.dev のリポジトリ](https://vpm.nadena.dev/vpm.json) を登録します。[VRCQ のリポジトリを登録](https://geniro-art.github.io/vrcq-for-unity/)し、プロジェクトに **VRCQ for Unity** を追加します。
-- **Unity** — Avatars SDK と NDMF を導入してから、Package Manager の **＋ → Add package from git URL…** に次の URL を入力します。
+**[Add to VCC / ALCOM](https://geniro-art.github.io/vrcq-for-unity/)** (Unity 2022.3 / Avatars SDK 3.10.5+ / NDMF 1.15.3+)
 
-  ```text
-  https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity
-  ```
+Register the repository and add **VRCQ for Unity** to your avatar project. If NDMF is not found, also register the [nadena.dev repository](https://vpm.nadena.dev/vpm.json). Then build for Windows as usual.
 
-## ビルド時の処理
+<details>
+<summary>Add from the Unity Package Manager</summary>
 
-Runtime ShapeKey の選択はシーンのアバターに保存します。NDMF の Resolving でビルド用コピーから選択を読み取り、Transforming で MA による加工後のパスとアニメーションを確認します。生成した FX と Expression Parameters は NDMF が管理し、元のアセットは書き換えません。
+Install [Git](https://git-scm.com/), the Avatars SDK and NDMF first. Choose **+ → Add package from git URL…** and enter the URL below. To update, change the version at the end and add it again.
 
-SDK の前処理の最後にメニューとパラメーターの型を読み取り、アバターにマニフェストを組み込みます。NDMF の「Apply on Build」は有効にしてください。操作する PC に Unity や NDMF は不要です。
+```text
+https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.2
+```
 
-## メニューのアイコン
+</details>
 
-最終メニューの各項目に設定したアイコンもアバターに組み込みます。元のアセットが静的 SVG なら、その図形を優先します。通常のテクスチャからは 64×64 の PNG を生成します。
+## What it does
 
-VRCQ 用に別の SVG を指定する場合は、アイコンのアセットと同じ場所に `アセット名.vrcq.svg` を置きます。たとえば `Fear.png` には `Fear.vrcq.svg` を使います。パスや基本図形を使ってください。外部画像、スクリプト、スタイルシートやアニメーションを含む SVG は使えません。読み取れない場合は元のテクスチャを使います。
+Use the Expression Menu of the avatar you built directly from VRCQ.
 
-同じ画像は 1 枚にまとめます。マニフェストが空き枠（最大 256 枠）に収まらないときだけ、画像を段階的に軽量化します。それでも収まらない場合はすべてのメニュー項目を残し、一部の画像を省きます。画像も OSCQuery から読み取れるため、公開できる素材を使用してください。変更の反映には Windows 向けの再ビルドが必要です。
+- The menu tree and its icons are embedded in the avatar at build time.
+- No components to add and nothing to set up.
+- After upload, it also works from VRCQ on any other PC.
 
-使い方や動作環境は [VRCQ 本体](https://github.com/geniro-art/VRCQ) をご覧ください。
+See [Build details](docs/Build.md) for custom icons and build processing.
 
-ライセンス: [MIT](LICENSE)
+## Extra: Runtime ShapeKey
 
-VRChat Inc. とは無関係の非公式ツールです。
+Control shape keys that are not in the menu from VRCQ. Off by default.
+
+Choose the keys in **Geniro → VRCQ → Runtime ShapeKey** and rebuild. **Local** is visible only to you, **Global** to everyone.
+
+<img src="docs/images/shapekey-en.png" alt="Runtime ShapeKey window" width="480">

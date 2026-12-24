@@ -113,7 +113,7 @@ namespace VRCQ.Editor
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label("Runtime ShapeKey", EditorStyles.boldLabel, GUILayout.Width(122));
-                ParameterBar(synced, own, bits);
+                ParameterBar(synced, bits);
             }
             if (bits > VRCExpressionParameters.MAX_PARAMETER_COST || total > ShapeKeys.MaxParameters)
                 EditorGUILayout.HelpBox(T("Over budget. Reduce the selection before building.", "上限を超えています。ビルド前に選択数を減らしてください。"), MessageType.Error);
@@ -266,24 +266,19 @@ namespace VRCQ.Editor
             return next;
         }
 
-        private void ParameterBar(int synced, int local, int bits)
+        private void ParameterBar(int synced, int bits)
         {
             int limit = VRCExpressionParameters.MAX_PARAMETER_COST;
             int own = synced * ShapeKeys.FloatBits;
             var row = GUILayoutUtility.GetRect(1, 16, GUILayout.ExpandWidth(true));
             row.y += 1;
-            var caption = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleLeft, padding = new RectOffset(2, 6, 0, 1) };
+            var caption = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight, padding = new RectOffset(6, 2, 0, 1) };
             caption.normal.textColor = EditorStyles.centeredGreyMiniLabel.normal.textColor;
-            var count = new GUIContent("Local " + local, (model.count + local + synced) + " / " + ShapeKeys.MaxParameters);
-            float left = caption.CalcSize(count).x;
-            GUI.Label(new Rect(row.x, row.y, left, row.height), count, caption);
             var total = new GUIContent(bits + " / " + limit + " bit", T("Estimate before build plugins. Checked again during the build.",
                 "ビルド処理前の概算です。ビルド時に再確認します。"));
-            caption.alignment = TextAnchor.MiddleRight;
-            caption.padding = new RectOffset(6, 2, 0, 1);
             if (bits > limit) caption.normal.textColor = Red;
             float right = caption.CalcSize(total).x;
-            var rect = new Rect(row.x + left + 2, row.y + 1, row.width - left - right - 4, row.height - 2);
+            var rect = new Rect(row.x + 2, row.y + 1, row.width - right - 4, row.height - 2);
             GUI.Label(new Rect(rect.xMax, row.y, right + 2, row.height), total, caption);
             if (Event.current.type != EventType.Repaint || rect.width < 4) return;
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0, Rim, 0, 4);

@@ -5,7 +5,7 @@ using VRC.SDKBase;
 namespace VRCQ
 {
     // The SDK removes the marker and its TextAsset references from the uploaded copy.
-    [DisallowMultipleComponent, AddComponentMenu("Geniro/longrun/VRCQ Manifest")]
+    [DisallowMultipleComponent, AddComponentMenu("Geniro/VRCQ Manifest")]
     public sealed class VRCQManifest : MonoBehaviour, IEditorOnly
     {
         public enum Kind { Toggle, Hold, Float, Int }
@@ -13,7 +13,9 @@ namespace VRCQ
         {
             None, MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5, Space,
             F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
-            Q, E, Digit1, Digit2, Digit3, Alt
+            Q, E, Digit1, Digit2, Digit3, Alt,
+            // Append only. Unity serializes the number.
+            H, J, T
         }
 
         [Serializable]

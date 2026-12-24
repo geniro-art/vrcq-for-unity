@@ -75,4 +75,4 @@ with TemporaryDirectory(prefix='vrcq-unity-test-') as temp:
     data = vrcq / 'tests/fixtures'
     with TemporaryDirectory(dir=out) as fake:
         subprocess.run([dotnet, test, fake, data / 'VRCQ Emotes.vrcq.json',
-                        data / 'Longrun.vrcq.json'], env=env, check=True)
+                        data / 'Sample.vrcq.json'], env=env, check=True)

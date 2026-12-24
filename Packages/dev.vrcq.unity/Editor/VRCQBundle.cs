@@ -64,7 +64,8 @@ namespace VRCQ.Editor
         private static void ValidateControl(JObject c)
         {
             Require(c != null, "Missing control");
-            Fields(c, "label", "address", "kind", "key", "min", "max", "optional");
+            Fields(c, "label", "address", "kind", "key", "min", "max", "optional", "when");
+            Conditions(c["when"]);
             Require(c["optional"] == null || c["optional"].Type == JTokenType.Boolean, "Invalid optional flag");
             Label(c["label"]);
             string path = Text(c["address"]);
@@ -85,8 +86,67 @@ namespace VRCQ.Editor
                 (kind != "int" || (max % 1 == 0 && min % 1 == 0)), "Invalid slider range or shortcut");
         }
 
+        private static bool Int32(JToken v) =>
+            v?.Type == JTokenType.Integer && (long)v >= int.MinValue && (long)v <= int.MaxValue;
+
+        // Accepted values per reported parameter: a list, or an inclusive range.
+        private static void Conditions(JToken token)
+        {
+            if (token == null) return;
+            Require(token is JObject map && map.Count <= 16, "Invalid conditions");
+            foreach (var pair in ((JObject)token).Properties())
+            {
+                Parameter(pair.Name);
+                if (pair.Value is JArray values)
+                {
+                    Require(values.Count >= 1 && values.Count <= 32 && values.All(Int32), "Invalid condition values");
+                    continue;
+                }
+                var range = pair.Value as JObject;
+                Require(range != null && range.Count > 0, "Invalid condition");
+                Fields(range, "min", "max");
+                Require(range.Properties().All(p => Int32(p.Value)) &&
+                    (range.Count < 2 || (int)range["min"] <= (int)range["max"]), "Invalid condition range");
+            }
+        }
+
+        private static void ValidateSidestep(JObject manifest)
+        {
+            if (manifest["sidestep"] == null) return;
+            var s = manifest["sidestep"] as JObject;
+            Require(s != null && (bool?)manifest["desktop"] == true, "A sidestep needs a desktop manifest");
+            Fields(s, "left", "right", "offset", "range", "reach", "when", "any");
+            bool Hold(string name) => manifest["controls"].Any(c =>
+                (string)c["address"] == Prefix + name && (string)c["kind"] == "hold");
+            string left = Text(s["left"]), right = Text(s["right"]), offset = Text(s["offset"]);
+            Parameter(offset);
+            Require(left != right && Hold(left) && Hold(right) &&
+                manifest["controls"].All(c => (string)c["address"] != Prefix + offset), "Invalid sidestep parameters");
+            float range = Number(s["range"], 0), last = -1;
+            Require(range >= .05f && range <= .3f && s["reach"] is JArray rows && rows.Count >= 1 && rows.Count <= 4,
+                "Invalid sidestep range");
+            foreach (var token in s["reach"])
+            {
+                var row = token as JObject;
+                Require(row != null, "Invalid sidestep reach");
+                Fields(row, "upright", "metres");
+                float upright = Number(row["upright"], -1), metres = Number(row["metres"], 0);
+                Require(upright >= 0 && upright <= 1 && upright > last && metres >= .02f && metres <= range,
+                    "Invalid sidestep reach");
+                last = upright;
+            }
+            Conditions(s["when"]);
+            if (s["any"] == null) return;
+            Require(s["any"] is JArray sets && sets.Count <= 8, "Invalid sidestep conditions");
+            foreach (var set in s["any"])
+            {
+                Require(set is JObject, "Invalid sidestep conditions");
+                Conditions(set);
+            }
+        }
+
         private static bool ValidKey(string key) =>
-            Regex.IsMatch(key, @"\A(Mouse(Left|Right|Middle|4|5)|Space|Alt|Q|E|Digit[1-3]|F([1-9]|1[0-2]))\z");
+            Regex.IsMatch(key, @"\A(Mouse(Left|Right|Middle|4|5)|Space|Alt|E|H|J|Q|T|Digit[1-3]|F([1-9]|1[0-2]))\z");
 
         private static void ValidateBindings(JObject manifest)
         {
@@ -100,10 +160,7 @@ namespace VRCQ.Editor
                 if (kind == "hold" || kind == "toggle")
                 {
                     var shortcut = Text(pair.Value);
-                    bool zeroKey = (pair.Name == "LR_ZeroDown" && shortcut == "H") ||
-                                   (pair.Name == "LR_ZeroUp" && shortcut == "J");
-                    Require(string.IsNullOrEmpty((string)c["key"]) && (ValidKey(shortcut) || zeroKey),
-                        "Invalid or duplicate key");
+                    Require(string.IsNullOrEmpty((string)c["key"]) && ValidKey(shortcut), "Invalid or duplicate key");
                     continue;
                 }
 
@@ -129,7 +186,7 @@ namespace VRCQ.Editor
                     Fields(button, "label", "key", "value", "modified");
                     Label(button["label"]);
                     string key = Text(button["key"]);
-                    Require((ValidKey(key) || key == "T") && keys.Add(key), "Invalid or duplicate shortcut");
+                    Require(ValidKey(key) && keys.Add(key), "Invalid or duplicate shortcut");
                     Require(InRange(button["value"]) && (modifier || actions.Add((int)button["value"])), "Invalid pulse value");
                     var extra = button["modified"];
                     Require(extra == null || extra.Type == JTokenType.Null || (!modifier && InRange(extra)), "Invalid modified value");
@@ -152,7 +209,7 @@ namespace VRCQ.Editor
 
         internal void Add(JObject m)
         {
-            Fields(m, "version", "name", "avatar", "requires", "controls", "bindings");
+            Fields(m, "version", "name", "avatar", "requires", "controls", "bindings", "desktop", "when", "sidestep");
             Require(m["version"]?.Type == JTokenType.Integer && (int)m["version"] == 1, "Expected VRCQ version 1");
             Label(m["name"]);
             if (m["avatar"] != null && Text(m["avatar"]) != "")
@@ -169,6 +226,9 @@ namespace VRCQ.Editor
             var addresses = m["controls"].Select(c => (string)c["address"]).ToArray();
             Require(addresses.Distinct().Count() == addresses.Length, "Duplicate address in manifest");
 
+            Require(m["desktop"] == null || m["desktop"].Type == JTokenType.Boolean, "Invalid desktop flag");
+            Conditions(m["when"]);
+            ValidateSidestep(m);
             ValidateBindings(m);
             // Repeated instances of the same prefab commonly share a manifest.
             if (manifests.Any(existing => JToken.DeepEquals(m, existing))) return;

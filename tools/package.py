@@ -26,6 +26,9 @@ def package_info():
     filename = f"{name}-{version}.zip"
     url = f"{REPOSITORY}/releases/download/v{version}/{filename}"
     require(info["url"] == url, f"Update package.json url to {url}")
+    for readme in ("README.md", "README.ja.md"):
+        require(f"?path=/Packages/{name}#v{version}\n" in (ROOT / readme).read_text(encoding="utf-8"),
+                f"Update the git URL in {readme} to #v{version}")
     require(info["license"] == "MIT" and
             (ROOT / "LICENSE").read_bytes() == (PACKAGE / "LICENSE.txt").read_bytes(), "License mismatch")
     pins = json.loads((ROOT / "unity-dependencies.json").read_bytes())["dependencies"]
