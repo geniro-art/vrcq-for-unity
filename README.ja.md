@@ -22,7 +22,7 @@ VRChat Inc. とは無関係な非公式ツールです。
 [Git](https://git-scm.com/)、Avatars SDK、NDMF を先に導入し、**＋ → Add package from git URL…** に次の URL を入力します。更新するときは、末尾の版を変えて追加し直します。
 
 ```text
-https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.2
+https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.3
 ```
 
 </details>

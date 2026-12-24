@@ -19,3 +19,21 @@ VRCQ 用に別の SVG を指定する場合は、アイコンのアセットと�
 ## ギミック制作者向け: VRCQ Manifest
 
 Prefab に専用の OSC 操作を付けて配布する場合だけ使います。書き方は [VRCQ のマニフェスト仕様](https://github.com/geniro-art/VRCQ/blob/main/docs/Manifest.md) をご覧ください。
+
+### 利用者が VRCQ for Unity を入れなくても使えるようにする
+
+製品側で設定をアバターに組み込めば、利用者に VRCQ for Unity は不要です。このパッケージは制作者だけが使います。
+
+1. `Lantern.prefab` の隣に `Lantern.vrcq.json` を書きます。
+2. Project ウィンドウで JSON を右クリックし、**VRCQ → Create embeddable parameters** を選びます。VRChat の Expression Parameters アセット `Lantern.vrcq.asset` ができます。すべて非同期のため、同期ビットは消費しません。
+3. 製品のビルド処理や導入処理で、アバターの Expression Parameters に追加します。名前は変えないでください。
+
+```csharp
+var profile = AssetDatabase.LoadAssetAtPath<VRCExpressionParameters>("Assets/Lantern/Lantern.vrcq.asset");
+avatar.expressionParameters.parameters =
+    avatar.expressionParameters.parameters.Concat(profile.parameters).ToArray();
+```
+
+利用者の元アセットではなく、ビルド用コピーと複製したパラメーターアセットに対して実行してください。1 体のアバターに複数の製品を組み込めます。VRCQ for Unity とも併用できます。
+
+このパッケージが入っていれば、JSON を編集するとアセットも自動で更新されます。利用者には VRCQ 0.0.8 以降が必要です。

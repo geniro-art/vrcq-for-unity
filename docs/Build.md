@@ -19,3 +19,21 @@ Identical images are stored once. Images are reduced step by step only when the 
 ## For gimmick creators: VRCQ Manifest
 
 You only need this to distribute a prefab with its own OSC controls. See the [VRCQ manifest format](https://github.com/geniro-art/VRCQ/blob/main/docs/Manifest.md) (Japanese).
+
+### Ship controls that work without this package
+
+Your users do not need VRCQ for Unity if your product adds the manifest to the avatar itself. Only you need this package.
+
+1. Write `Lantern.vrcq.json` next to `Lantern.prefab`.
+2. Right-click the JSON in the Project window and choose **VRCQ → Create embeddable parameters**. This saves `Lantern.vrcq.asset`, a VRChat Expression Parameters asset. All its parameters are local, so they use no synced bits.
+3. In your build or install script, append them to the avatar's Expression Parameters. Do not rename them.
+
+```csharp
+var profile = AssetDatabase.LoadAssetAtPath<VRCExpressionParameters>("Assets/Lantern/Lantern.vrcq.asset");
+avatar.expressionParameters.parameters =
+    avatar.expressionParameters.parameters.Concat(profile.parameters).ToArray();
+```
+
+Run this on the build copy and your own copy of the parameters asset, not on the user's original. Several products can be embedded in one avatar, and they also work alongside VRCQ for Unity.
+
+After you edit the JSON, the asset is updated automatically while this package is installed. Your users need VRCQ 0.0.8 or later.

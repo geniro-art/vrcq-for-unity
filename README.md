@@ -22,7 +22,7 @@ Register the repository and add **VRCQ for Unity** to your avatar project. If ND
 Install [Git](https://git-scm.com/), the Avatars SDK and NDMF first. Choose **+ → Add package from git URL…** and enter the URL below. To update, change the version at the end and add it again.
 
 ```text
-https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.2
+https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.3
 ```
 
 </details>
