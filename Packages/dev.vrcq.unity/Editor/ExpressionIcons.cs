@@ -42,10 +42,18 @@ namespace VRCQ.Editor
             image.Items.Add(item);
         }
 
-        internal string Fit(int budget, Func<string> encode)
+        // Stay readable by older desktop versions when every image fits within
+        // their budget. Otherwise start again at full quality with all free slots.
+        internal string Fit(int compatible, int budget, Func<string> encode)
         {
             string required = encode() ?? throw new InvalidDataException("Avatar manifest exceeds 8 MiB.");
             if (images.Count == 0 || required.Length > budget) return required;
+            return (compatible < budget ? Pack(compatible, required, encode, false) : null)
+                ?? Pack(budget, required, encode, true);
+        }
+
+        private string Pack(int budget, string required, Func<string> encode, bool partial)
+        {
 
             // A shared texture is read once per resolution. Different assets
             // with identical encoded content also share one table entry.
@@ -103,6 +111,7 @@ namespace VRCQ.Editor
                 if (encoded != null) return encoded;
             }
 
+            if (!partial) return null;
             // Even the lightest set overflowed. Prefer images covering more
             // controls per byte, checking the actual gzip size at each step.
             groups = groups.OrderBy(group => (double)group.Key.Length / group.Sum(i => i.Items.Count)).ToList();

@@ -14,7 +14,7 @@ The icon of each item in the final menu is embedded in the avatar. If the source
 
 To use a different SVG in VRCQ, place `<asset name>.vrcq.svg` next to the icon asset. For example, `Fear.png` uses `Fear.vrcq.svg`. Use paths and basic shapes only. SVGs with external images, scripts, style sheets or animation are not supported. If the SVG cannot be read, the original texture is used.
 
-Identical images are stored once. Images are reduced step by step only when the manifest does not fit in the free parameter slots (up to 256). If it still does not fit, every menu item is kept and some images are left out. Images can be read through OSCQuery, so use artwork you are free to make public. Rebuild for Windows to apply changes.
+Identical images are stored once. Images are reduced step by step when the manifest does not fit in 256 parameter slots. If it still does not fit, the images return to full quality and use the free slots of the avatar (up to 8,192). VRCQ 0.0.10 and earlier cannot read such a menu. Some images are left out only when the free slots run out; every menu item is kept. Images can be read through OSCQuery, so use artwork you are free to make public. Rebuild for Windows to apply changes.
 
 ## For gimmick creators: VRCQ Manifest
 

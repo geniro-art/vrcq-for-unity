@@ -21,7 +21,7 @@ namespace VRCQ.Editor
     {
         internal const string Prefix = "VRCQ_P1_";
         private const string Extension = ".vrcq.json", Menu = "Assets/VRCQ/Create embeddable parameters";
-        private const int ChunkSize = 208, MaxChunks = 256;
+        private const int ChunkSize = 208, MaxChunks = 8192;
 
         public static VRCExpressionParameters Export(string manifestPath)
         {

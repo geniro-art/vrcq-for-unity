@@ -194,7 +194,7 @@ internal static class Simulator
         var artwork = new VRCExpressionsMenu();
         descriptor.expressionsMenu = artwork;
         var original = source.parameters;
-        JObject WithIcons(int slots)
+        JObject WithIcons(int slots, bool beyond = false)
         {
             int existing = ShapeKeys.MaxParameters - slots;
             source.parameters = new VRCExpressionParameters.Parameter[existing];
@@ -203,7 +203,7 @@ internal static class Simulator
             Check(Process(), "Menu with icons");
             sdk.Built();
             int count = descriptor.expressionParameters.parameters.Length - existing;
-            Check(count <= slots && count <= 256, "Respected parameter budget");
+            Check(count <= slots && beyond == count > 256, "Respected parameter budget");
             if (slots == 256) Check(count > 64, "Uses available capacity beyond the old cutoff");
             var menu = (JObject)ReadCopy(existing)["expressions"];
             source.parameters = original;
@@ -228,6 +228,15 @@ internal static class Simulator
         Check(partial["icons"].Count() > 0 && partial["icons"].Count() < 6 &&
             partial["menus"][0][0]["icon"] != null, "Keep shared artwork when space is scarce");
         Check(!WithIcons(3)["icons"].HasValues, "Controls survive without artwork");
+        // More artwork than 256 parameters can carry. Keep it all, at full quality.
+        var few = artwork.controls.ToArray();
+        for (int i = 100; i < 300; i++)
+            artwork.controls.Add(new MenuItemData { name = "Extra " + i, icon = Texture2D.Noise(i) });
+        var large = WithIcons(ShapeKeys.MaxParameters - 1, true);
+        Check(large["icons"].Count() == 206 && (string)large["icons"][0] == (string)full["icons"][0],
+            "All artwork at full quality beyond the compatible size");
+        artwork.controls.Clear();
+        artwork.controls.AddRange(few);
         source.parameters = new VRCExpressionParameters.Parameter[ShapeKeys.MaxParameters];
         sdk.Begin(root, true);
         Reject(() => Process(), "No room for required fields");

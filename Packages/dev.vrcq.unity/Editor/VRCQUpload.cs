@@ -55,7 +55,8 @@ namespace VRCQ.Editor
         private static readonly ConditionalWeakTable<GameObject, Prepared> prepared =
             new ConditionalWeakTable<GameObject, Prepared>();
         private const int ChunkSize = 208;
-        private const int MaxChunks = 256;
+        // VRCQ 0.0.10 and earlier reject a menu above this count.
+        private const int CompatibleChunks = 256;
         private const string Prefix = "VRCQ_M1_";
 
         static VRCQUpload()
@@ -159,8 +160,9 @@ namespace VRCQ.Editor
             var existing = original.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>();
             if (existing.Any(p => p?.name?.StartsWith(Prefix, StringComparison.Ordinal) == true))
                 throw new InvalidDataException(Prefix + " is reserved for the VRCQ avatar manifest.");
-            int available = Math.Min(MaxChunks, ShapeKeys.MaxParameters - existing.Length);
-            string encoded = icons.Fit(available * ChunkSize, () => Encode(document));
+            int available = ShapeKeys.MaxParameters - existing.Length;
+            string encoded = icons.Fit(Math.Min(CompatibleChunks, available) * ChunkSize, available * ChunkSize,
+                () => Encode(document));
             int count = (encoded.Length + ChunkSize - 1) / ChunkSize;
             if (count > available)
                 throw new InvalidDataException($"VRCQ avatar manifest needs {count} local parameters, {available} available.");
@@ -181,6 +183,8 @@ namespace VRCQ.Editor
                 avatar.expressionsMenu = AssetDatabase.LoadAssetAtPath<VRCExpressionsMenu>(ShapeKeys.Samples + "Expressions Menu/DefaultExpressionsMenu.asset");
             avatar.expressionParameters = parameters;
             avatar.customExpressions = true;
+            if (count > CompatibleChunks)
+                Debug.LogWarning($"[VRCQ] This menu uses {count} local parameters. VRCQ 0.0.10 and earlier cannot read it.");
             Debug.Log($"[VRCQ] Embedded avatar manifest in {count} local parameters ({controls.Count} presets, {icons.Table.Count} icons).", copy);
         }
 

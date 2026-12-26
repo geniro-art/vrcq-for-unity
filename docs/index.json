@@ -71,6 +71,28 @@
           "documentationUrl": "https://github.com/geniro-art/vrcq-for-unity",
           "url": "https://github.com/geniro-art/vrcq-for-unity/releases/download/v0.0.3/dev.vrcq.unity-0.0.3.zip",
           "zipSHA256": "81fc5c9e3a803111b383aae179c75c88acf9d7001a3be81ac309d60e10744411"
+        },
+        "0.0.4": {
+          "name": "dev.vrcq.unity",
+          "displayName": "VRCQ for Unity",
+          "version": "0.0.4",
+          "license": "MIT",
+          "unity": "2022.3",
+          "description": "Link the VRChat Expressions Menu to VRCQ for Windows, with optional local and synced ShapeKey controls.",
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1"
+          },
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.5",
+            "nadena.dev.ndmf": ">=1.15.3"
+          },
+          "author": {
+            "name": "geniroart",
+            "url": "https://github.com/geniro-art"
+          },
+          "documentationUrl": "https://github.com/geniro-art/vrcq-for-unity",
+          "url": "https://github.com/geniro-art/vrcq-for-unity/releases/download/v0.0.4/dev.vrcq.unity-0.0.4.zip",
+          "zipSHA256": "0ccae3f789956a827308df7f711bb215ef1d06b96a6bb4c15fc93d9022bf3d00"
         }
       }
     }
