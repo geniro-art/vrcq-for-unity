@@ -277,13 +277,11 @@ namespace VRCQ.Editor
             };
         }
 
-        [MenuItem("Geniro/VRCQ/Sync manual controls on selected avatar")]
-        private static void Sync()
+        // Update hand-written controls on this PC without another upload.
+        internal static void Sync(VRCAvatarDescriptor avatar)
         {
             try
             {
-                var avatar = Selection.activeGameObject?.GetComponentInParent<VRCAvatarDescriptor>(true);
-                if (!avatar) throw new InvalidOperationException("Select an uploaded avatar in the hierarchy.");
                 var id = avatar.GetComponent<PipelineManager>()?.blueprintId;
                 Save(Collect(avatar.gameObject), id);
             }

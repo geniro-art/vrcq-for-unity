@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using VRC.Core;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
@@ -28,6 +29,11 @@ namespace VRCQ.Editor
                     menu.AddItem(new GUIContent(p.name), false, () => Add(marker, p));
                 menu.ShowAsContext();
             }
+            bool uploaded = !string.IsNullOrEmpty(avatar?.GetComponent<PipelineManager>()?.blueprintId);
+            using (new EditorGUI.DisabledScope(!uploaded))
+                if (GUILayout.Button(new GUIContent("Sync to VRCQ on this PC",
+                    uploaded ? "Update these controls without uploading again." : "Upload the avatar once first.")))
+                    VRCQUpload.Sync(avatar);
             if (marker.controls.Length == 0)
             {
                 EditorGUILayout.HelpBox("Add controls or assign manifest files. For distribution, save a companion file and remove this component.", MessageType.Info);
