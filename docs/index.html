@@ -141,6 +141,11 @@
       timer = setTimeout(render, 2000)
     }
     render()
+    // /add/ comes here to open VCC or ALCOM at once. Reloading must not repeat it.
+    if (location.hash === '#add') {
+      history.replaceState(null, '', location.pathname);
+      location.href = document.querySelector('.action').href;
+    }
   </script>
 </body>
 </html>
