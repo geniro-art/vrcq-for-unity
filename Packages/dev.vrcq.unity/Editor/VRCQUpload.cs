@@ -172,10 +172,7 @@ namespace VRCQ.Editor
             var parameters = output.parameters;
             if (!parameters) throw new InvalidDataException("Missing NDMF parameter asset.");
             if (original != parameters) EditorUtility.CopySerialized(original, parameters);
-            var parts = Enumerable.Range(0, count).Select(i => new VRCExpressionParameters.Parameter {
-                name = $"{Prefix}{i:D4}_{count:D4}_" + encoded.Substring(i * ChunkSize, Math.Min(ChunkSize, encoded.Length - i * ChunkSize)),
-                valueType = VRCExpressionParameters.ValueType.Bool, networkSynced = false, saved = false
-            });
+            var parts = Fragments(Prefix, encoded);
             parameters.parameters = existing.Concat(parts).ToArray();
             EditorUtility.SetDirty(parameters);
             AssetDatabase.SaveAssetIfDirty(parameters);
@@ -188,7 +185,16 @@ namespace VRCQ.Editor
             Debug.Log($"[VRCQ] Embedded avatar manifest in {count} local parameters ({controls.Count} presets, {icons.Table.Count} icons).", copy);
         }
 
-        private static string Encode(JObject document)
+        internal static IEnumerable<VRCExpressionParameters.Parameter> Fragments(string prefix, string encoded)
+        {
+            int count = (encoded.Length + ChunkSize - 1) / ChunkSize;
+            return Enumerable.Range(0, count).Select(i => new VRCExpressionParameters.Parameter {
+                name = $"{prefix}{i:D4}_{count:D4}_" + encoded.Substring(i * ChunkSize, Math.Min(ChunkSize, encoded.Length - i * ChunkSize)),
+                valueType = VRCExpressionParameters.ValueType.Bool, networkSynced = false, saved = false
+            });
+        }
+
+        internal static string Encode(JObject document)
         {
             var bytes = Encoding.UTF8.GetBytes(document.ToString(Formatting.None));
             if (bytes.Length > 8 * 1024 * 1024) return null;

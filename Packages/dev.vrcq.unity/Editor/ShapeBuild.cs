@@ -25,6 +25,7 @@ namespace VRCQ.Editor
         // BuildContext owns these references. The same plugin instance can serve many avatars.
         private sealed class SelectionState
         {
+            public bool pose;
             public readonly HashSet<Selection> local = new HashSet<Selection>();
             public readonly HashSet<Selection> global = new HashSet<Selection>();
         }
@@ -33,16 +34,23 @@ namespace VRCQ.Editor
         {
             InPhase(BuildPhase.Resolving)
                 .BeforePlugin(ModularAvatar)
-                .Run("Capture Runtime ShapeKey selection", Capture);
+                .Run("Capture VRCQ options", Capture);
             InPhase(BuildPhase.Transforming)
                 .AfterPlugin(ModularAvatar)
                 .AfterPlugin(ModularAvatar + ".late-transform-stages")
-                .Run("Generate Runtime ShapeKey controls", Generate);
+                .Run("Generate VRCQ controls", Generate);
         }
 
         internal static void Capture(BuildContext context)
         {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64) return;
+            var pose = context.AvatarRootObject.GetComponent<VRCQPose>();
+            if (pose)
+            {
+                var state = context.GetState<SelectionState>();
+                state.pose = pose.enabled && pose.local;
+                UnityEngine.Object.DestroyImmediate(pose);
+            }
             var config = context.AvatarRootObject.GetComponent<VRCQShapeKeys>();
             if (!config) return;
             if (config.enabled)
@@ -63,13 +71,14 @@ namespace VRCQ.Editor
             if (!avatar) return;
             var state = context.GetState<SelectionState>();
             Action<JObject> shapes = null;
+            if (state.pose) PoseBuild.Install(context, avatar);
             if (state.local.Count + state.global.Count != 0)
                 shapes = Install(context, avatar, state.local, state.global);
 
             // The last SDK callback runs after NDMF has closed its asset saver.
             // Reserve a private output for menu-only builds too, without changing
             // the descriptor until there is a manifest to embed.
-            var output = shapes != null ? avatar.expressionParameters :
+            var output = state.pose || shapes != null ? avatar.expressionParameters :
                 ScriptableObject.CreateInstance<VRCExpressionParameters>();
             context.AssetSaver.SaveAsset(output);
             VRCQUpload.Prepare(copy, output, shapes);

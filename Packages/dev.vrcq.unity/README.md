@@ -10,10 +10,14 @@ Windows 向けビルドで、処理後の Expression メニューとプレハブ
 
 シェイプキーも操作する場合は、Unity の **Geniro → VRCQ → Runtime ShapeKey** で Local または Global を選択し、再ビルドします。初期状態は両方オフです。選択はシーンに保存され、FX と Expression Parameters は NDMF がビルド用コピーに生成します。
 
+**Geniro → VRCQ → Runtime Pose** で Humanoid アバターを選び、**ポーズ制御を有効にする（ローカルのみ）** をオンにします。初期状態はオフです。シーンを保存し、Windows 向けに再ビルドしてください。追加のパッケージは不要です。
+
 Windows builds embed the processed Expressions Menu and prefab controls in the avatar. After upload, enable OSC and equip the avatar on any Windows PC with a compatible VRCQ. For Build & Test, select the test avatar.
 
 Menu icons use static SVG when available and PNG otherwise. To specify a custom SVG, place `Fear.vrcq.svg` beside an icon such as `Fear.png` and rebuild. The exporter shares identical images and reduces or omits artwork only when space runs out.
 
 Builds require Avatars SDK 3.10.5+ and NDMF 1.15.3+. Modular Avatar is optional. Runtime ShapeKey selections are saved in the scene. NDMF generates the FX controller and Expression Parameters on the build copy.
+
+Open **Geniro → VRCQ → Runtime Pose**, select a Humanoid avatar and enable **Runtime Pose • Local only**. It is off by default. Save the scene and rebuild for Windows. The option uses the existing package dependencies.
 
 VRCQ for Unity は VRChat Inc. とは無関係の非公式ツールです。This unofficial tool is independent of VRChat Inc.

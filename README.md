@@ -44,3 +44,9 @@ Control shape keys that are not in the menu from VRCQ. Off by default.
 Choose the keys in **Geniro → VRCQ → Runtime ShapeKey** and rebuild. **Local** is visible only to you, **Global** to everyone.
 
 <img src="docs/images/shapekey-en.png" alt="Runtime ShapeKey window" width="480">
+
+## Runtime Pose
+
+Open **Geniro → VRCQ → Runtime Pose**, select a Humanoid avatar and enable **Runtime Pose • Local only**. It is off by default. Save the scene and rebuild for Windows. The option uses the existing package dependencies.
+
+Enable OSC in VRChat, wear the avatar and open **Avatar → Pose → Send to VRChat → Body and fingers (local)** in a compatible VRCQ. While sending, the pose temporarily takes over body and finger tracking on your PC. Select **Stop sending** to release it.
