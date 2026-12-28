@@ -120,7 +120,10 @@ namespace VRCQ.Editor
                 {
                     var clip = new AnimationClip { name = curve + (v > 0 ? "+" : "-") };
                     var binding = EditorCurveBinding.FloatCurve("", typeof(Animator), curve);
-                    AnimationUtility.SetEditorCurve(clip, binding, AnimationCurve.Constant(0f, 2.5f, i == 96 ? v + 1f : v));
+                    // The desktop halves body muscle values on the wire so
+                    // overhead reaches fit in a local expression float.
+                    float value = i < 55 ? 2f * v : i == 96 ? v + 1f : v;
+                    AnimationUtility.SetEditorCurve(clip, binding, AnimationCurve.Constant(0f, 2.5f, value));
 
                     PrepareClip(clip);
                     axis.AddChild(clip, v);

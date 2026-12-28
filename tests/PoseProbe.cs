@@ -164,8 +164,8 @@ namespace VRCQ.Editor
             Step();
             State("Hold 0");
             a.SetBool(Prefix + "Beat", true);
-            a.SetFloat(Prefix + 48, -.6f);
-            a.SetFloat(Prefix + 51, -.75f);
+            a.SetFloat(Prefix + 48, .635f);
+            a.SetFloat(Prefix + 51, -.375f);
             a.SetFloat(Prefix + 59, .45f);
             a.SetFloat(Prefix + 96, -.4f);
             a.SetFloat(Prefix + 100, .36f);
@@ -175,7 +175,7 @@ namespace VRCQ.Editor
             var pose = new HumanPose();
             using (var handler = new HumanPoseHandler(a.avatar, a.transform))
                 handler.GetHumanPose(ref pose);
-            CheckThat(Mathf.Abs(pose.muscles[48] + .6f) < .02f && Mathf.Abs(pose.muscles[51] + .75f) < .02f, "Arm mapping");
+            CheckThat(Mathf.Abs(pose.muscles[48] - 1.27f) < .02f && Mathf.Abs(pose.muscles[51] + .75f) < .02f, "Raised arm mapping");
             CheckThat(Mathf.Abs(pose.muscles[59] - .45f) < .02f, "Finger mapping");
             CheckThat(Mathf.Abs(pose.bodyPosition.y - .6f) < .01f, "Root translation");
             var rotation = new Quaternion(0, .36f, 0, .64f).normalized;
