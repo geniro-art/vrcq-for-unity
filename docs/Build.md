@@ -16,6 +16,8 @@ The receiver adds up to 99 floats, two bools and an int under `VRCQ/Pose/`, only
 
 With **Global**, the wearer's Animator also copies the pose into a few synced integers, a new step every 0.25 seconds, together with the step number in bools. The Animator of every other player copies them back and shows the pose once all steps have arrived. With one bend per finger, joints and spreads are rebuilt from 12 values, so the whole body has 71 synced values. With each joint it has 99. The panel lists up to six sizes, from 15 to 194 bits for the whole body with one bend per finger. The build stops with a message if the avatar exceeds 256 bits.
 
+VRChat puts its own hand pose on other players after their Animator has run, so finger muscles alone would not show. With **Global** and fingers, the build therefore adds a hidden object and a VRC Rotation Constraint for each finger joint, up to 30 of each, and a layer in FX. The constraints are on only while another player sees the pose. They count towards the constraint limit of the performance rank.
+
 With **Local**, the layer starts only for the local player. It releases tracking when sending stops or after about 2.5 seconds without a heartbeat. Disable the option and rebuild to remove the receiver.
 
 ## Menu icons

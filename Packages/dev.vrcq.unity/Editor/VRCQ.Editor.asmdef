@@ -6,7 +6,8 @@
   "overrideReferences": true,
   "precompiledReferences": [
     "Newtonsoft.Json.dll", "VRCSDKBase.dll", "VRCSDKBase-Editor.dll",
-    "VRCSDK3A.dll", "VRCSDK3A-Editor.dll", "VRCCore-Editor.dll"
+    "VRCSDK3A.dll", "VRCSDK3A-Editor.dll", "VRCCore-Editor.dll",
+    "VRC.Dynamics.dll", "VRC.SDK3.Dynamics.Constraint.dll"
   ],
   "autoReferenced": false
 }

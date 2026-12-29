@@ -22,7 +22,7 @@ VRChat Inc. とは無関係な非公式ツールです。
 [Git](https://git-scm.com/)、Avatars SDK、NDMF を先に導入し、**＋ → Add package from git URL…** に次の URL を入力します。更新するときは、末尾の版を変えて追加し直します。
 
 ```text
-https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.6
+https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.7
 ```
 
 </details>
@@ -51,4 +51,4 @@ https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v
 
 VRChat で OSC を有効にして対象のアバターに着替え、VRCQ 0.0.17 以降で **アバター → ポーズ** を開いて **VRChatに反映** をオンにします。送信中は手足や指のトラッキングを一時的に置き換えます。オフにすると元に戻せます。
 
-Global でも、指の動きはほかの人に見えないことがあります。試したところ、VRChat はほかの人の画面に標準の手の形を表示しました。
+Global では、指の動きもほかの人に見えます。0.0.6 でビルドしたアバターは、0.0.7 以降でビルドし直してください。

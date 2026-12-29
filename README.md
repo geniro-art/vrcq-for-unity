@@ -22,7 +22,7 @@ Register the repository and add **VRCQ for Unity** to your avatar project. If ND
 Install [Git](https://git-scm.com/), the Avatars SDK and NDMF first. Choose **+ → Add package from git URL…** and enter the URL below. To update, change the version at the end and add it again.
 
 ```text
-https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.6
+https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v0.0.7
 ```
 
 </details>
@@ -51,4 +51,4 @@ Open **Geniro → VRCQ**, select a Humanoid avatar and set **Visible to** under 
 
 Enable OSC in VRChat, wear the avatar and turn on **Show in VRChat** under **Avatar → Pose** in VRCQ 0.0.17 or later. While sending, the pose temporarily takes over body and finger tracking. Turn it off to release them.
 
-Other players may not see the fingers move. In our test, VRChat showed them its default hand whatever the avatar sent.
+With Global, others see the fingers move too. For avatars built with 0.0.6, rebuild with 0.0.7 or later.

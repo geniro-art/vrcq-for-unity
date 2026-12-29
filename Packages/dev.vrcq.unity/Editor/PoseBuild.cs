@@ -23,6 +23,8 @@ namespace VRCQ.Editor
         const float RotationWeight = 65536f;
         // Tells the desktop that others see every finger joint too.
         internal const string Joints = Prefix + "Joints";
+        // On for other players while they see the pose.
+        internal const string Shown = Prefix + "Shown";
 
         static Slot DefaultLayer(Layer type) => new Slot { type = type, isDefault = true };
 
@@ -66,6 +68,9 @@ namespace VRCQ.Editor
                 if (scope.joints) list.Add(new Parameters.Parameter {
                     name = Joints, saved = false, networkSynced = false, valueType = Parameters.ValueType.Bool
                 });
+                if (scope.fingers) list.Add(new Parameters.Parameter {
+                    name = Shown, saved = false, networkSynced = false, valueType = Parameters.ValueType.Bool
+                });
             }
             // A separate sequence keeps the existing menu readable on older clients.
             var encoded = VRCQUpload.Encode(PoseCalibration.Measure(copy));
@@ -86,6 +91,16 @@ namespace VRCQ.Editor
             context.AssetSaver.SaveAsset(controller);
             slots[index].isDefault = false;
             slots[index].animatorController = controller;
+            if (sync != null && scope.fingers)
+            {
+                int face = Array.FindIndex(slots, l => l.type == Layer.FX);
+                if (face < 0 || !(new ShapeKeys(copy).fx is AnimatorController current))
+                    throw new InvalidOperationException("Runtime Pose requires an Animator Controller in FX to show fingers to others.");
+                var fx = FingerBuild.Install(copy, current);
+                context.AssetSaver.SaveAsset(fx);
+                slots[face].isDefault = false;
+                slots[face].animatorController = fx;
+            }
             if (!copy.customizeAnimationLayers || copy.specialAnimationLayers == null || copy.specialAnimationLayers.Length == 0)
                 copy.specialAnimationLayers = new[] { Layer.Sitting, Layer.TPose, Layer.IKPose }.Select(DefaultLayer).ToArray();
             copy.baseAnimationLayers = slots;
@@ -118,7 +133,7 @@ namespace VRCQ.Editor
             AnimationUtility.SetAnimationClipSettings(clip, settings);
         }
 
-        static void DirectInputs(BlendTree tree, List<ChildMotion> inputs)
+        internal static void DirectInputs(BlendTree tree, List<ChildMotion> inputs)
         {
             tree.children = inputs.ToArray();
             var data = new SerializedObject(tree);
@@ -218,7 +233,7 @@ namespace VRCQ.Editor
             return mask;
         }
 
-        static AnimatorStateMachine AddLayer(AnimatorController controller, string name, float weight, AvatarMask mask)
+        internal static AnimatorStateMachine AddLayer(AnimatorController controller, string name, float weight, AvatarMask mask)
         {
             controller.AddLayer(name);
             var layers = controller.layers;
@@ -307,6 +322,7 @@ namespace VRCQ.Editor
         {
             controller.AddParameter(Enabled, AnimatorControllerParameterType.Bool);
             controller.AddParameter(Beat, AnimatorControllerParameterType.Bool);
+            if (sync != null && scope.fingers) controller.AddParameter(Shown, AnimatorControllerParameterType.Bool);
             if (!controller.parameters.Any(p => p.name == "IsLocal")) controller.AddParameter("IsLocal", AnimatorControllerParameterType.Bool);
             controller.AddParameter(new AnimatorControllerParameter {
                 name = Constant, type = AnimatorControllerParameterType.Float, defaultFloat = 1f
@@ -366,6 +382,9 @@ namespace VRCQ.Editor
             for (int step = 1; step <= sync.Steps; step++)
                 arrived.AddCondition(AnimatorConditionMode.If, 0, PoseSync.Seen + step);
             Edge(remote, release, PoseSync.Seen + 1, false);
+            if (!scope.fingers) return;
+            PoseSync.Drive(remote, false, PoseSync.Set(Shown, 1));
+            PoseSync.Drive(release, false, PoseSync.Set(Shown, 0));
         }
     }
 }

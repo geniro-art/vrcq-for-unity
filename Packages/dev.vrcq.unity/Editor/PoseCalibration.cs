@@ -12,7 +12,7 @@ namespace VRCQ.Editor
     // An isolated reference pose keeps the build copy and authoring avatar untouched.
     internal static class PoseCalibration
     {
-        private static void WithAvatar(Animator source, Action<Animator, HumanPoseHandler, HumanPose> read)
+        internal static void WithAvatar(Animator source, Action<Animator, HumanPoseHandler, HumanPose> read)
         {
             if (!source || !source.avatar || !source.isHuman)
                 throw new InvalidOperationException("Runtime Pose requires a Humanoid avatar.");

@@ -11,6 +11,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
+using VRC.SDK3.Dynamics.Constraint.Components;
 
 namespace VRCQ.Editor
 {
@@ -222,6 +223,7 @@ namespace VRCQ.Editor
             CheckThat(bits == sync.Bits && synced.All(p => !p.saved && p.valueType != VRCExpressionParameters.ValueType.Float), "Synced size");
             KeepsEmotes(copy.GetComponent<VRCAvatarDescriptor>(), "Global size " + size);
             var other = UnityEngine.Object.Instantiate(copy);
+            var hands = new Client(UnityEngine.Object.Instantiate(copy), false, VRCAvatarDescriptor.AnimLayerType.FX);
             var wearer = new Client(copy, true);
             var viewer = new Client(other, false);
             var names = synced.Select(p => p.name).ToArray();
@@ -266,8 +268,27 @@ namespace VRCQ.Editor
                     CheckThat(Mathf.Abs(a.muscles[i] - b.muscles[i]) < .03f, $"{when}, size {size}: {HumanTrait.MuscleName[i]} {a.muscles[i]} / {b.muscles[i]}");
                 CheckThat((a.bodyPosition - b.bodyPosition).magnitude < .03f && Quaternion.Angle(a.bodyRotation, b.bodyRotation) < 2f, when + ": root");
             }
+            // VRChat ignores the finger muscles of other players. FX turns the
+            // hidden joints instead, and the constraints copy those.
+            var fingers = new[] { "Shown" }.Concat(Enumerable.Range(55, 40).Select(i => i.ToString())).Select(n => Prefix + n).ToArray();
+            void Hands(string when, bool shown)
+            {
+                hands.Receive(viewer, fingers);
+                for (int i = 0; i < 10; i++) hands.Update();
+                var all = hands.animator.GetComponentsInChildren<VRCRotationConstraint>(true);
+                CheckThat(all.Length > 20 && all.All(c => c.enabled == shown), $"{when}: {all.Count(c => c.enabled)}/{all.Length} constraints");
+                if (!shown) return;
+                foreach (var constraint in all)
+                {
+                    var source = constraint.Sources[0].SourceTransform;
+                    var path = AnimationUtility.CalculateTransformPath(constraint.transform, hands.animator.transform);
+                    float angle = Quaternion.Angle(source.localRotation, wearer.animator.transform.Find(path).localRotation);
+                    CheckThat(source.parent == constraint.transform.parent && angle < 1.5f, $"{when}, size {size}: {path} is off by {angle}");
+                }
+            }
             Run(.3f);
             CheckThat(viewer.In("VRCQ Pose", "Idle"), "Viewer must start idle");
+            Hands("Idle", false);
             Pose(.3f, .2f, .4f);
             wearer.Set(Prefix + "On", 1);
             Run(sync.Cycle * .5f);
@@ -275,20 +296,26 @@ namespace VRCQ.Editor
             Run(sync.Cycle * .7f + .5f);
             CheckThat(viewer.In("VRCQ Pose", "Remote"), "Pose not shown to others");
             Same("First pose", .4f, .3f);
+            Hands("First pose", true);
             Pose(.8f, -.1f, -.3f);
             Run(sync.Cycle * 1.2f + .5f);
             Same("Changed pose", -.3f, .8f);
+            Hands("Changed pose", true);
             // The desktop vanishes: On stays true and the heartbeat stops.
             Run(3.5f, false);
             CheckThat(wearer.In("VRCQ Pose", "Release") && viewer.In("VRCQ Pose", "Idle"), "Lost sender must release everyone");
+            Hands("Lost sender", false);
             wearer.Set(Prefix + "On", 0);
             Run(.3f);
             wearer.Set(Prefix + "On", 1);
             Run(sync.Cycle * 1.2f + .5f);
             Same("Second session", -.3f, .8f);
+            Hands("Second session", true);
             wearer.Set(Prefix + "On", 0);
             Run(.6f);
             CheckThat(viewer.In("VRCQ Pose", "Idle") && wearer.In("VRCQ Pose", "Idle"), "Stop must release everyone");
+            Hands("Stop", false);
+            UnityEngine.Object.DestroyImmediate(hands.animator.gameObject);
             UnityEngine.Object.DestroyImmediate(copy.gameObject);
             UnityEngine.Object.DestroyImmediate(other.gameObject);
             Debug.Log($"VRCQ Pose shared with {bits} bits in {sync.Cycle} s");
