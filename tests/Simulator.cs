@@ -299,7 +299,18 @@ internal static class Simulator
             (string)weapons[0]["bindings"]["Sample/Zoom"] == "Alt" &&
             (string)weapons[0]["bindings"]["Sample/Action"]["pulses"][1]["key"] == "T", "Unified defaults");
         Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"Alt\"", "\"Run\""))), "Unknown key");
-        Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"Alt\"", "\"R\""))), "Key outside the distributed set");
+        foreach (string key in new[] { "R", "V", "Digit4", "F24", "Numpad0", "ShiftLeft", "VK_E2" })
+            new VRCQBundle(Id).Add(VRCQBundle.Parse(sample.Replace("\"Alt\"", "\"" + key + "\"")));
+        for (int code = 1; code <= 254; ++code)
+        {
+            var raw = new VRCQBundle(Id);
+            string key = $"VK_{code:X2}";
+            raw.Add(VRCQBundle.Parse(sample.Replace("\"Alt\"", "\"" + key + "\"")));
+            Check((string)raw.Manifests[0]["bindings"]["Sample/Zoom"] == key, "Virtual key " + key);
+        }
+        foreach (string invalid in new[] { "None", "0", "27", "F25", "VK_00", "VK_FF", "VK_123", "VK_G1" })
+            Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"Alt\"", "\"" + invalid + "\""))), "Invalid key " + invalid);
+        Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"MouseLeft\"", "\"VK_02\""))), "Duplicate by code");
         Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"MouseLeft\"", "\"MouseRight\""))), "Repeated key");
         Reject(() => clean.Add(VRCQBundle.Parse(sample.Replace("\"modified\":4", "\"modified\":9"))), "Bad pulse");
         foreach (var (field, bad) in new[]

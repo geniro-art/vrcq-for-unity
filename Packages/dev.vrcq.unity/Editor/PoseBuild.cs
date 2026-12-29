@@ -18,27 +18,30 @@ namespace VRCQ.Editor
     {
         internal const string Prefix = "VRCQ/Pose/";
         internal const string Calibration = "VRCQ_C1_";
-        const string Enabled = Prefix + "On", Beat = Prefix + "Beat";
+        internal const string Enabled = Prefix + "On", Beat = Prefix + "Beat", View = Prefix + "View";
         const string Constant = Prefix + "Weight", Rotation = Prefix + "RotationWeight";
         const float RotationWeight = 65536f;
-        static readonly int[] Channels = Enumerable.Range(0, 105).Where(i => i < 15 || i >= 21).ToArray();
+        // Tells the desktop that others see every finger joint too.
+        internal const string Joints = Prefix + "Joints";
 
         static Slot DefaultLayer(Layer type) => new Slot { type = type, isDefault = true };
 
-        internal static void Install(BuildContext context, VRCAvatarDescriptor copy)
+        internal static void Install(BuildContext context, VRCAvatarDescriptor copy, PoseScope scope, PoseSync sync)
         {
             // Append to a private controller. Existing state machines, clips and
             // behaviours remain shared and read-only, just like Runtime ShapeKey.
             var slots = copy.customizeAnimationLayers && copy.baseAnimationLayers?.Length > 0
                 ? copy.baseAnimationLayers.ToArray()
                 : new[] { Layer.Base, Layer.Additive, Layer.Gesture, Layer.Action, Layer.FX }.Select(DefaultLayer).ToArray();
-            int index = Array.FindIndex(slots, l => l.type == Layer.Action);
-            if (index < 0) throw new InvalidOperationException("Runtime Pose requires an Action layer.");
+            var type = scope.OnlyFingers ? Layer.Gesture : Layer.Action;
+            int index = Array.FindIndex(slots, l => l.type == type);
+            if (index < 0) throw new InvalidOperationException($"Runtime Pose requires the {type} layer.");
             var slot = slots[index];
             var action = slot.isDefault || !slot.animatorController
-                ? AssetDatabase.LoadAssetAtPath<AnimatorController>(ShapeKeys.Samples + "Animation/Controllers/vrc_AvatarV3ActionLayer.controller")
+                ? AssetDatabase.LoadAssetAtPath<AnimatorController>(ShapeKeys.Samples + "Animation/Controllers/vrc_AvatarV3"
+                    + (scope.OnlyFingers ? "Hands" : "Action") + "Layer.controller")
                 : slot.animatorController as AnimatorController;
-            if (!action) throw new InvalidOperationException("Runtime Pose requires an Animator Controller in Action.");
+            if (!action) throw new InvalidOperationException($"Runtime Pose requires an Animator Controller in {type}.");
             var parameters = copy.customExpressions && copy.expressionParameters ? copy.expressionParameters
                 : AssetDatabase.LoadAssetAtPath<Parameters>(ShapeKeys.Samples + "Expressions Menu/DefaultExpressionParameters.asset");
             if (!parameters) throw new InvalidOperationException("Missing expression parameters.");
@@ -47,21 +50,39 @@ namespace VRCQ.Editor
                 || key.StartsWith(Calibration, StringComparison.Ordinal));
             if (list.Any(p => Reserved(p?.name)) || action.parameters.Any(p => Reserved(p.name)) ||
                 action.parameters.Any(p => p.name == "IsLocal" && p.type != AnimatorControllerParameterType.Bool))
-                throw new InvalidOperationException("Reserved Runtime Pose parameter or incompatible IsLocal in Action.");
+                throw new InvalidOperationException($"Reserved Runtime Pose parameter or incompatible IsLocal in {type}.");
 
-            foreach (var name in new[] { Enabled, Beat }.Concat(Channels.Select(i => Prefix + i)))
+            foreach (var name in new[] { Enabled, Beat }.Concat(scope.Channels().Select(i => Prefix + i)))
                 list.Add(new Parameters.Parameter {
                     name = name, saved = false, networkSynced = false, defaultValue = name == Prefix + 104 ? 1 : 0,
                     valueType = name == Enabled || name == Beat ? Parameters.ValueType.Bool : Parameters.ValueType.Float
                 });
+            if (scope.body) list.Add(new Parameters.Parameter {
+                name = View, saved = false, networkSynced = false, valueType = Parameters.ValueType.Int
+            });
+            if (sync != null)
+            {
+                list.AddRange(sync.Parameters());
+                if (scope.joints) list.Add(new Parameters.Parameter {
+                    name = Joints, saved = false, networkSynced = false, valueType = Parameters.ValueType.Bool
+                });
+            }
             // A separate sequence keeps the existing menu readable on older clients.
             var encoded = VRCQUpload.Encode(PoseCalibration.Measure(copy));
             list.AddRange(VRCQUpload.Fragments(Calibration, encoded));
             if (list.Count > ShapeKeys.MaxParameters)
                 throw new InvalidOperationException($"Runtime Pose needs {list.Count}/{ShapeKeys.MaxParameters} expression parameters.");
+            // Its replacement is newer than the oldest supported SDK.
+#pragma warning disable 618
+            int cost = list.Where(p => p != null && p.networkSynced && !string.IsNullOrEmpty(p.name))
+                .Sum(p => Parameters.TypeCost(p.valueType));
+#pragma warning restore 618
+            if (sync != null && cost > Parameters.MAX_PARAMETER_COST)
+                throw new InvalidOperationException($"Runtime Pose needs {cost}/{Parameters.MAX_PARAMETER_COST} synced bits. " +
+                    "Choose a smaller size, fewer body parts or Local only in Geniro/VRCQ.");
 
             var controller = new AnimatorController { name = action.name, layers = action.layers, parameters = action.parameters };
-            AddReceiver(controller);
+            AddReceiver(controller, scope, sync);
             context.AssetSaver.SaveAsset(controller);
             slots[index].isDefault = false;
             slots[index].animatorController = controller;
@@ -105,11 +126,34 @@ namespace VRCQ.Editor
             data.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static BlendTree Motion()
+        static readonly int[] Channels = Enumerable.Range(0, 98).Where(i => i < 15 || i >= 21).ToArray();
+
+        // The Action layer replaces the whole body. What the pose leaves alone
+        // stands still there, wherever VRChat does not track it. These are the
+        // muscles of the desktop's standing pose. The rest of them are zero.
+        static AnimationClip Stand(PoseScope scope)
+        {
+            var clip = new AnimationClip { name = "Stand" };
+            foreach (int i in Channels.Where(i => !scope.Has(i)))
+            {
+                float[] leg = { .54f, .07f, .084f, .926f, -.002f, -.06f, -.134f, 0f };
+                float[] arm = { 0f, 0f, -.69f, .214f, .474f, .738f, 0f, -.062f, 0f };
+                float[] fingers = { -.744f, .16f, 0f, .208f, .436f, -.26f, .557f, .557f, .336f, -.26f, .448f, .448f,
+                    .219f, -.26f, .321f, .321f, .119f, -.26f, .213f, .213f };
+                float value = i < 21 ? 0f : i < 37 ? leg[(i - 21) % 8] : i < 55 ? arm[(i - 37) % 9]
+                    : i < 95 ? fingers[(i - 55) % 20] : i == 96 ? .976f : 0f;
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Animator), Curve(i)),
+                    AnimationCurve.Constant(0f, 2.5f, value));
+            }
+            PrepareClip(clip);
+            return clip;
+        }
+
+        static BlendTree Motion(PoseScope scope)
         {
             var result = new BlendTree { name = "VRCQ Pose", blendType = BlendTreeType.Direct };
             var inputs = new List<ChildMotion>();
-            foreach (int i in Channels.Where(i => i < 98))
+            foreach (int i in scope.Channels().Where(i => i < 98))
             {
                 string curve = Curve(i);
                 var axis = new BlendTree {
@@ -129,6 +173,13 @@ namespace VRCQ.Editor
                     axis.AddChild(clip, v);
                 }
                 inputs.Add(new ChildMotion { motion = axis, directBlendParameter = Constant, timeScale = 1f });
+            }
+            if (!scope.OnlyFingers && Channels.Any(i => i < 98 && !scope.Has(i)))
+                inputs.Add(new ChildMotion { motion = Stand(scope), directBlendParameter = Constant, timeScale = 1f });
+            if (!scope.body)
+            {
+                DirectInputs(result, inputs);
+                return result;
             }
             // Unity normalizes the quaternion even when it sums scalar curves.
             // Give the seven basis rotations a single large weight to suppress
@@ -153,22 +204,59 @@ namespace VRCQ.Editor
             return result;
         }
 
-        static void Tracking(AnimatorState state, bool active)
+        // A state without a clip still replaces the humanoid pose of the layers
+        // below with zero muscles. An empty mask keeps emotes and AFK visible.
+        internal static AnimatorStateMachine AddLogicLayer(AnimatorController controller, string name) =>
+            AddLayer(controller, name, 1f, Mask(name, false));
+
+        static AvatarMask Mask(string name, bool fingers)
         {
-            var layer = state.AddStateMachineBehaviour<VRCPlayableLayerControl>();
-            layer.layer = VRCPlayableLayerControl.BlendableLayer.Action;
-            layer.goalWeight = active ? 1f : 0f;
-            layer.blendDuration = 0f;
-            var control = state.AddStateMachineBehaviour<VRCAnimatorTrackingControl>();
-            control.trackingHead = control.trackingHip =
-                control.trackingLeftHand = control.trackingRightHand =
-                control.trackingLeftFoot = control.trackingRightFoot =
-                control.trackingLeftFingers = control.trackingRightFingers =
-                    active ? VRCAnimatorTrackingControl.TrackingType.Animation
-                           : VRCAnimatorTrackingControl.TrackingType.Tracking;
+            var mask = new AvatarMask { name = name };
+            for (var part = AvatarMaskBodyPart.Root; part < AvatarMaskBodyPart.LastBodyPart; part++)
+                mask.SetHumanoidBodyPartActive(part, fingers &&
+                    (part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers));
+            return mask;
         }
 
-        static AnimatorStateTransition Edge(AnimatorState from, AnimatorState to, string key, bool value)
+        static AnimatorStateMachine AddLayer(AnimatorController controller, string name, float weight, AvatarMask mask)
+        {
+            controller.AddLayer(name);
+            var layers = controller.layers;
+            var layer = layers.Last();
+            layer.defaultWeight = weight;
+            layer.avatarMask = mask;
+            controller.layers = layers;
+            return layer.stateMachine;
+        }
+
+        // Shows or hides the motion layer together with the tracking.
+        static void Tracking(AnimatorState state, bool active, int motion, PoseScope scope)
+        {
+            var weight = state.AddStateMachineBehaviour<VRCAnimatorLayerControl>();
+            weight.playable = scope.OnlyFingers ? VRCAnimatorLayerControl.BlendableLayer.Gesture : VRCAnimatorLayerControl.BlendableLayer.Action;
+            weight.layer = motion;
+            weight.goalWeight = active ? 1f : 0f;
+            weight.blendDuration = 0f;
+            // Gesture is always on. Action has to come up and go away again.
+            if (!scope.OnlyFingers)
+            {
+                var layer = state.AddStateMachineBehaviour<VRCPlayableLayerControl>();
+                layer.layer = VRCPlayableLayerControl.BlendableLayer.Action;
+                layer.goalWeight = active ? 1f : 0f;
+                layer.blendDuration = 0f;
+            }
+            var control = state.AddStateMachineBehaviour<VRCAnimatorTrackingControl>();
+            // VRChat keeps tracking what the pose leaves alone.
+            VRCAnimatorTrackingControl.TrackingType Of(bool part) => !part ? VRCAnimatorTrackingControl.TrackingType.NoChange
+                : active ? VRCAnimatorTrackingControl.TrackingType.Animation : VRCAnimatorTrackingControl.TrackingType.Tracking;
+            control.trackingHead = Of(scope.head);
+            control.trackingHip = Of(scope.body);
+            control.trackingLeftHand = control.trackingRightHand = Of(scope.arms);
+            control.trackingLeftFoot = control.trackingRightFoot = Of(scope.legs);
+            control.trackingLeftFingers = control.trackingRightFingers = Of(scope.fingers);
+        }
+
+        internal static AnimatorStateTransition Edge(AnimatorState from, AnimatorState to, string key, bool value)
         {
             var edge = from.AddTransition(to);
             edge.hasExitTime = false;
@@ -177,7 +265,45 @@ namespace VRCQ.Editor
             return edge;
         }
 
-        static void AddReceiver(AnimatorController controller)
+        // VRChat measures the head once, when it enters the pose space. The
+        // desktop changes between 1 and 2 to measure it again at a new height.
+        static void AddView(AnimatorController controller)
+        {
+            controller.AddParameter(View, AnimatorControllerParameterType.Int);
+            var machine = AddLogicLayer(controller, "VRCQ Pose View");
+            var idle = machine.AddState("Idle", new Vector3(260, 0));
+            var states = new[] { "Leave", "Follow 1", "Follow 2" }
+                .Select((name, i) => machine.AddState(name, new Vector3(260 + i * 240, 90))).ToArray();
+            machine.defaultState = idle;
+            idle.writeDefaultValues = false;
+            void To(AnimatorState from, int step)
+            {
+                var edge = from.AddTransition(states[step]);
+                edge.hasExitTime = false;
+                edge.duration = 0;
+                edge.AddCondition(AnimatorConditionMode.Equals, step, View);
+                if (step > 0) edge.AddCondition(AnimatorConditionMode.If, 0, "IsLocal");
+            }
+            for (int i = 0; i < states.Length; i++)
+            {
+                states[i].writeDefaultValues = false;
+                var space = states[i].AddStateMachineBehaviour<VRCAnimatorTemporaryPoseSpace>();
+                space.enterPoseSpace = i > 0;
+                space.fixedDelay = true;
+                space.delayTime = 0f;
+                if (i > 0) To(idle, i);
+            }
+            To(states[1], 0);
+            To(states[1], 2);
+            To(states[2], 0);
+            To(states[2], 1);
+            var done = states[0].AddTransition(idle);
+            done.hasExitTime = true;
+            done.exitTime = .1f;
+            done.duration = 0;
+        }
+
+        static void AddReceiver(AnimatorController controller, PoseScope scope, PoseSync sync)
         {
             controller.AddParameter(Enabled, AnimatorControllerParameterType.Bool);
             controller.AddParameter(Beat, AnimatorControllerParameterType.Bool);
@@ -188,42 +314,58 @@ namespace VRCQ.Editor
             controller.AddParameter(new AnimatorControllerParameter {
                 name = Rotation, type = AnimatorControllerParameterType.Float, defaultFloat = RotationWeight
             });
-            foreach (int i in Channels) controller.AddParameter(new AnimatorControllerParameter {
+            foreach (int i in scope.Channels()) controller.AddParameter(new AnimatorControllerParameter {
                 name = Prefix + i, type = AnimatorControllerParameterType.Float, defaultFloat = i == 104 ? 1 : 0
             });
 
-            controller.AddLayer("VRCQ Pose");
-            var layers = controller.layers;
-            var layer = layers.Last();
-            layer.defaultWeight = 1f;
-            controller.layers = layers;
-            var machine = layer.stateMachine;
+            sync?.AddLayers(controller);
+            if (scope.body) AddView(controller);
+            // The pose covers every layer below it, so it has no weight until a
+            // session starts. The states that decide this are on a masked layer.
+            int motion = controller.layers.Length;
+            var show = AddLayer(controller, "VRCQ Pose Motion", 0f,
+                scope.OnlyFingers ? Mask("VRCQ Pose Motion", true) : null).AddState("Pose");
+            show.writeDefaultValues = true;
+            show.motion = Motion(scope);
+            var machine = AddLogicLayer(controller, "VRCQ Pose");
             var idle = machine.AddState("Idle", new Vector3(260, 0));
             var low = machine.AddState("Hold 0", new Vector3(260, 90));
             var high = machine.AddState("Hold 1", new Vector3(520, 90));
             var release = machine.AddState("Release", new Vector3(520, 0));
             machine.defaultState = idle;
-            idle.writeDefaultValues = release.writeDefaultValues = false;
-            low.writeDefaultValues = high.writeDefaultValues = true;
-            low.motion = high.motion = Motion();
-            // Direct blends sum the weighted clip lengths. The seven basis
-            // weights sum to 1, keeping the watchdog at 2.5 seconds.
-            low.speed = high.speed = Channels.Length - 7 + RotationWeight;
+            foreach (var state in new[] { idle, low, high, release }) state.writeDefaultValues = false;
             Edge(idle, low, Enabled, true).AddCondition(AnimatorConditionMode.If, 0, "IsLocal");
             foreach (var state in new[] { low, high })
             {
-                Tracking(state, true);
+                Tracking(state, true, motion, scope);
                 Edge(state, release, Enabled, false);
                 Edge(state, state == low ? high : low, Beat, state == low);
-                // No fresh heartbeat for a clip length. Restore tracking, and
-                // wait for On to be cleared before another session may start.
+                // No fresh heartbeat for 2.5 seconds. Restore tracking, and wait
+                // for On to be cleared before another session may start. A state
+                // without a clip lasts one second.
                 var timeout = state.AddTransition(release);
                 timeout.hasExitTime = true;
                 timeout.duration = 0;
-                timeout.exitTime = 1;
+                timeout.exitTime = 2.5f;
             }
-            Tracking(release, false);
+            Tracking(release, false, motion, scope);
             Edge(release, idle, Enabled, false);
+            // Give the viewpoint back after a lost heartbeat too.
+            if (scope.body) PoseSync.Drive(release, true, PoseSync.Set(View, 0));
+            if (sync == null) return;
+
+            PoseSync.Drive(low, true, PoseSync.Set(PoseSync.Live, 1));
+            PoseSync.Drive(high, true, PoseSync.Set(PoseSync.Live, 1));
+            PoseSync.Drive(release, true, PoseSync.Set(PoseSync.Live, 0));
+            // Other players see the pose once every part of it has arrived.
+            // The sender also clears it after a lost heartbeat.
+            var remote = machine.AddState("Remote", new Vector3(0, 90));
+            remote.writeDefaultValues = false;
+            Tracking(remote, true, motion, scope);
+            var arrived = Edge(idle, remote, "IsLocal", false);
+            for (int step = 1; step <= sync.Steps; step++)
+                arrived.AddCondition(AnimatorConditionMode.If, 0, PoseSync.Seen + step);
+            Edge(remote, release, PoseSync.Seen + 1, false);
         }
     }
 }

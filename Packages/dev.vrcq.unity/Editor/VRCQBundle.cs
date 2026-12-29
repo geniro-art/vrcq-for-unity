@@ -1,8 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -76,7 +76,7 @@ namespace VRCQ.Editor
             float min = Number(c["min"], 0), max = Number(c["max"], 1);
             if (kind == "hold" || kind == "toggle")
             {
-                Require(key == "" || ValidKey(key), "Unknown keyboard or mouse shortcut");
+                Require(key == "" || KeyCode(key) != 0, "Unknown keyboard or mouse shortcut");
                 return;
             }
 
@@ -145,8 +145,23 @@ namespace VRCQ.Editor
             }
         }
 
-        private static bool ValidKey(string key) =>
-            Regex.IsMatch(key, @"\A(Mouse(Left|Right|Middle|4|5)|Space|Alt|E|H|J|Q|T|Digit[1-3]|F([1-9]|1[0-2]))\z");
+        // Existing scenes store the original enum indices, starting at None.
+        private static readonly int[] LegacyCodes = {
+            0, 1, 2, 4, 5, 6, 32, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123,
+            81, 69, 49, 50, 51, 18, 72, 74, 84
+        };
+
+        private static int KeyCode(string key)
+        {
+            // VK_XX is available even when the inspector has no display name.
+            if (key.Length == 5 && key.StartsWith("VK_", StringComparison.Ordinal) &&
+                byte.TryParse(key.Substring(3), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte code) &&
+                code > 0 && code < 255 && key == $"VK_{code:X2}") return code;
+            if (!Enum.TryParse(key, out VRCQManifest.Key named) || !Enum.IsDefined(typeof(VRCQManifest.Key), named)
+                || named.ToString() != key) return 0;
+            int value = (int)named;
+            return value < LegacyCodes.Length ? LegacyCodes[value] : value - 0x100;
+        }
 
         private static void ValidateBindings(JObject manifest)
         {
@@ -160,7 +175,7 @@ namespace VRCQ.Editor
                 if (kind == "hold" || kind == "toggle")
                 {
                     var shortcut = Text(pair.Value);
-                    Require(string.IsNullOrEmpty((string)c["key"]) && ValidKey(shortcut), "Invalid or duplicate key");
+                    Require(string.IsNullOrEmpty((string)c["key"]) && KeyCode(shortcut) != 0, "Invalid or duplicate key");
                     continue;
                 }
 
@@ -177,7 +192,7 @@ namespace VRCQ.Editor
                 float min = Number(c["min"], 0), max = Number(c["max"], 1);
                 bool InRange(JToken v) => v?.Type == JTokenType.Integer && (int)v >= min && (int)v <= max;
                 Require(min <= 0 && max >= 0 && InRange(b["rest"]), "Invalid shortcut rest");
-                var keys = new System.Collections.Generic.HashSet<string>();
+                var keys = new System.Collections.Generic.HashSet<int>();
                 var actions = new System.Collections.Generic.HashSet<int>();
                 void CheckButton(JToken token, bool modifier)
                 {
@@ -185,8 +200,8 @@ namespace VRCQ.Editor
                     Require(button != null, "Missing shortcut");
                     Fields(button, "label", "key", "value", "modified");
                     Label(button["label"]);
-                    string key = Text(button["key"]);
-                    Require(ValidKey(key) && keys.Add(key), "Invalid or duplicate shortcut");
+                    int code = KeyCode(Text(button["key"]));
+                    Require(code != 0 && keys.Add(code), "Invalid or duplicate shortcut");
                     Require(InRange(button["value"]) && (modifier || actions.Add((int)button["value"])), "Invalid pulse value");
                     var extra = button["modified"];
                     Require(extra == null || extra.Type == JTokenType.Null || (!modifier && InRange(extra)), "Invalid modified value");

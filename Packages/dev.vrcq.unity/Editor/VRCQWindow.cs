@@ -24,24 +24,27 @@ namespace VRCQ.Editor
             }
             EditorGUILayout.LabelField("Local", config.local ? "On" : "Off");
             EditorGUILayout.LabelField("Global", config.global ? "On" : "Off");
-            if (GUILayout.Button("Runtime ShapeKey…")) ShapeWindow.Open(avatar);
+            if (GUILayout.Button("VRCQ…")) VRCQWindow.Open(avatar);
         }
     }
 
-    internal sealed class ShapeWindow : EditorWindow
+    // Every feature of the package in one dockable panel.
+    internal sealed class VRCQWindow : EditorWindow
     {
         [SerializeField] private VRCAvatarDescriptor avatar;
         [SerializeField] private Vector2 scroll;
         [SerializeField] private bool expandLocal, expandGlobal, showProtected;
+        [SerializeField] private bool showShapes = true, showPose = true, showControls = true;
+        private readonly Dictionary<VRCQManifest, UnityEditor.Editor> editors = new Dictionary<VRCQManifest, UnityEditor.Editor>();
         private readonly HashSet<(bool, string)> collapsed = new HashSet<(bool, string)>();
         private ShapeKeys model;
         private VRCQShapeKeys config;
         private string search = "";
         private static readonly Color Blue = new Color(.42f, .52f, .60f), Sand = new Color(.58f, .52f, .40f),
             Red = new Color(.66f, .33f, .33f), Rim = new Color(0, 0, 0, .35f), Track = new Color(0, 0, 0, .18f);
-        private static string T(string en, string ja) => Application.systemLanguage == SystemLanguage.Japanese ? ja : en;
+        internal static string T(string en, string ja) => Application.systemLanguage == SystemLanguage.Japanese ? ja : en;
 
-        [MenuItem("Geniro/VRCQ/Runtime ShapeKey", false, 1)]
+        [MenuItem("Geniro/VRCQ", false, 1)]
         private static void ShowWindow()
         {
             var selected = Selection.activeGameObject;
@@ -51,7 +54,7 @@ namespace VRCQ.Editor
 
         internal static void Open(VRCAvatarDescriptor target)
         {
-            var window = GetWindow<ShapeWindow>();
+            var window = GetWindow<VRCQWindow>();
             window.avatar = target;
             window.Invalidate();
             window.Show();
@@ -60,7 +63,7 @@ namespace VRCQ.Editor
         private void OnEnable()
         {
             titleContent = new GUIContent("Geniro • VRCQ");
-            minSize = new Vector2(540, 330);
+            minSize = new Vector2(420, 330);
             EditorApplication.hierarchyChanged += Invalidate;
             EditorApplication.projectChanged += Invalidate;
             Undo.undoRedoPerformed += Invalidate;
@@ -71,6 +74,8 @@ namespace VRCQ.Editor
             EditorApplication.hierarchyChanged -= Invalidate;
             EditorApplication.projectChanged -= Invalidate;
             Undo.undoRedoPerformed -= Invalidate;
+            foreach (var editor in editors.Values) DestroyImmediate(editor);
+            editors.Clear();
         }
 
         private void OnFocus() => Invalidate();
@@ -107,45 +112,83 @@ namespace VRCQ.Editor
             int synced = sync ? model.keys.Count(k => !k.reserved && global.Contains(k.id)) : 0;
             int own = config && config.enabled && config.local
                 ? model.keys.Count(k => !k.reserved && local.Contains(k.id) && !(sync && global.Contains(k.id))) : 0;
-            int bits = model.used + synced * ShapeKeys.FloatBits;
+            int pose = PosePanel.Humanoid(avatar) ? PoseSync.From(avatar.GetComponent<VRCQPose>())?.Bits ?? 0 : 0;
+            int bits = model.used + pose + synced * ShapeKeys.FloatBits;
             int total = model.count + own + synced;
-            EditorGUILayout.Space(8);
+            EditorGUILayout.Space(4);
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label("Runtime ShapeKey", EditorStyles.boldLabel, GUILayout.Width(122));
-                ParameterBar(synced, bits);
+                GUILayout.Label(T("Synced parameters", "同期パラメーター"), EditorStyles.boldLabel, GUILayout.Width(122));
+                ParameterBar(synced * ShapeKeys.FloatBits + pose, bits);
             }
             if (bits > VRCExpressionParameters.MAX_PARAMETER_COST || total > ShapeKeys.MaxParameters)
                 EditorGUILayout.HelpBox(T("Over budget. Reduce the selection before building.", "上限を超えています。ビルド前に選択数を減らしてください。"), MessageType.Error);
-            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling))
+            scroll = EditorGUILayout.BeginScrollView(scroll);
+            if (Section("Runtime ShapeKey", T("Move shape keys that are not in the menu", "メニューにないシェイプキーを動かす"), ref showShapes))
+                Shapes(local, global, sync, own, synced, bits);
+            if (Section("Runtime Pose", T("Pose the body and the fingers", "体と指のポーズを動かす"), ref showPose))
+                PosePanel.Settings(avatar);
+            if (Section("VRCQ Manifest", T("Controls for gimmicks", "ギミック専用の操作"), ref showControls))
+                Controls();
+            EditorGUILayout.Space(6);
+            EditorGUILayout.LabelField(T("The Expression Menu is always included. Save the scene and run Build & Test or upload to update VRCQ.",
+                "Expression Menu は設定なしで VRCQ に入ります。変更は、シーンを保存して Build & Test またはアップロードすると反映されます。"), EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.EndScrollView();
+        }
+
+        private static bool Section(string title, string note, ref bool open)
+        {
+            EditorGUILayout.Space(6);
+            open = EditorGUILayout.BeginFoldoutHeaderGroup(open, new GUIContent(title + "  •  " + note, note));
+            EditorGUILayout.EndFoldoutHeaderGroup();
+            return open;
+        }
+
+        private void Shapes(HashSet<KeyId> local, HashSet<KeyId> global, bool sync, int own, int synced, int bits)
+        {
+            using var locked = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling);
+            if (config && !config.enabled && GUILayout.Button(T("Enable component", "コンポーネントを有効化")))
+                Edit(c => c.enabled = true);
+            using (new EditorGUILayout.HorizontalScope())
             {
-                if (config && !config.enabled && GUILayout.Button(T("Enable component", "コンポーネントを有効化")))
-                    Edit(c => c.enabled = true);
-                EditorGUILayout.Space(3);
-                using (new EditorGUILayout.HorizontalScope())
+                var term = EditorGUILayout.TextField(search, EditorStyles.toolbarSearchField);
+                if (search != term) { search = term; collapsed.Clear(); }
+                int hidden = model.keys.Count(k => k.reserved);
+                if (hidden > 0)
                 {
-                    var term = EditorGUILayout.TextField(search, EditorStyles.toolbarSearchField);
-                    if (search != term) { search = term; collapsed.Clear(); }
-                    int hidden = model.keys.Count(k => k.reserved);
-                    if (hidden > 0)
-                    {
-                        string title = T("Show protected", "保護中も表示") + " (" + hidden + ")";
-                        bool ticked = Check(showProtected, title);
-                        if (GUILayout.Button(title, EditorStyles.miniLabel, GUILayout.ExpandWidth(false))) ticked = !ticked;
-                        showProtected = ticked;
-                    }
+                    string title = T("Show protected", "保護中も表示") + " (" + hidden + ")";
+                    bool ticked = Check(showProtected, title);
+                    if (GUILayout.Button(title, EditorStyles.miniLabel, GUILayout.ExpandWidth(false))) ticked = !ticked;
+                    showProtected = ticked;
                 }
-                EditorGUILayout.Space(4);
-                scroll = EditorGUILayout.BeginScrollView(scroll);
-                using (new EditorGUI.DisabledScope(config && !config.enabled))
-                {
-                    Card(false, ref expandLocal, local, sync ? global : null, own, bits);
-                    Card(true, ref expandGlobal, global, null, synced, bits);
-                }
-                EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField(T("Save the scene and run Build & Test or upload to update VRCQ.",
-                    "シーンを保存し、Build & Test またはアップロードで VRCQ に反映します。"), EditorStyles.wordWrappedMiniLabel);
-                EditorGUILayout.EndScrollView();
+            }
+            EditorGUILayout.Space(4);
+            using var off = new EditorGUI.DisabledScope(config && !config.enabled);
+            Card(false, ref expandLocal, local, sync ? global : null, own, bits);
+            Card(true, ref expandGlobal, global, null, synced, bits);
+        }
+
+        private void Controls()
+        {
+            var markers = avatar.GetComponentsInChildren<VRCQManifest>(true);
+            foreach (var gone in editors.Keys.Where(m => !markers.Contains(m)).ToArray())
+            {
+                DestroyImmediate(editors[gone]);
+                editors.Remove(gone);
+            }
+            foreach (var marker in markers)
+            {
+                using var box = new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                if (GUILayout.Button(marker.name, EditorStyles.boldLabel)) EditorGUIUtility.PingObject(marker);
+                if (!editors.TryGetValue(marker, out var editor))
+                    editors[marker] = editor = UnityEditor.Editor.CreateEditor(marker);
+                editor.OnInspectorGUI();
+            }
+            if (markers.Length == 0)
+            {
+                EditorGUILayout.LabelField(T("Only needed to give a gimmick its own controls in VRCQ.",
+                    "ギミックに VRCQ 専用の操作を付けるときだけ使います。"), EditorStyles.wordWrappedMiniLabel);
+                if (GUILayout.Button(T("Add controls to this avatar", "このアバターに操作を追加"))) Undo.AddComponent<VRCQManifest>(avatar.gameObject);
             }
         }
 
@@ -266,10 +309,9 @@ namespace VRCQ.Editor
             return next;
         }
 
-        private void ParameterBar(int synced, int bits)
+        private void ParameterBar(int own, int bits)
         {
             int limit = VRCExpressionParameters.MAX_PARAMETER_COST;
-            int own = synced * ShapeKeys.FloatBits;
             var row = GUILayoutUtility.GetRect(1, 16, GUILayout.ExpandWidth(true));
             row.y += 1;
             var caption = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight, padding = new RectOffset(6, 2, 0, 1) };
@@ -302,7 +344,7 @@ namespace VRCQ.Editor
                 if (text.CalcSize(content).x > part.width) content.text = "";
                 GUI.Label(part, content, text);
             }
-            Segment(added, bits > limit ? Red : Blue, "VRCQ " + own + " bit / " + synced + T(" params", "個"), own.ToString());
+            Segment(added, bits > limit ? Red : Blue, "VRCQ " + own + " bit", own.ToString());
             Segment(other, Sand, T("Others ", "他 ") + model.used, model.used.ToString());
             if (own > 0 && model.used > 0) EditorGUI.DrawRect(new Rect(added.xMax - .5f, inner.y, 1, inner.height), Rim);
             if (bits >= limit) return;

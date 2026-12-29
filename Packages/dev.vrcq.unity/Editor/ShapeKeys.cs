@@ -54,6 +54,7 @@ namespace VRCQ.Editor
             parameters = avatar.customExpressions && avatar.expressionParameters
                 ? avatar.expressionParameters
                 : AssetDatabase.LoadAssetAtPath<VRCExpressionParameters>(Samples + "Expressions Menu/DefaultExpressionParameters.asset");
+            // The build removes the component before reading the real parameters.
             used = parameters ? parameters.CalcTotalCost() : 0;
             count = parameters ? parameters.parameters.Count(p => !string.IsNullOrWhiteSpace(p?.name)) : 0;
             var layers = avatar.baseAnimationLayers ?? Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>();

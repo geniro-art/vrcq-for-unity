@@ -12,9 +12,11 @@ At the end of SDK preprocessing, the package reads the menu and parameter types 
 
 The optional receiver uses an editor-only setting on the avatar root. NDMF reads and removes this setting from the build copy. With the option enabled, it preserves the existing Action controller layers and adds a local pose layer to a private controller. A Humanoid Animator and a standard Animator Controller in Action are required. Test any other actions that override tracking with **Build & Test**.
 
-The receiver adds 99 floats and two bools under `VRCQ/Pose/`. A few extra `VRCQ_C1_` parameters carry the reference joint positions, arm axes and balance measurements. All these parameters are unsaved, count towards the 8,192 slot limit and cost zero network bits. The reference data is readable through OSCQuery and contains no mesh or textures.
+The receiver adds up to 99 floats, two bools and an int under `VRCQ/Pose/`, only for the parts you chose. Parts left out keep their tracking, and stand still in the pose layer. Fingers alone go to the Gesture layer, so everything else keeps its usual motion. A few extra `VRCQ_C1_` parameters carry the reference joint positions, arm axes and balance measurements. All these parameters are unsaved, count towards the 8,192 slot limit and cost zero network bits. The reference data is readable through OSCQuery and contains no mesh or textures.
 
-The layer starts only for the local player. It releases tracking when sending stops or after about 2.5 seconds without a heartbeat. Disable the option and rebuild to remove the receiver.
+With **Global**, the wearer's Animator also copies the pose into a few synced integers, a new step every 0.25 seconds, together with the step number in bools. The Animator of every other player copies them back and shows the pose once all steps have arrived. With one bend per finger, joints and spreads are rebuilt from 12 values, so the whole body has 71 synced values. With each joint it has 99. The panel lists up to six sizes, from 15 to 194 bits for the whole body with one bend per finger. The build stops with a message if the avatar exceeds 256 bits.
+
+With **Local**, the layer starts only for the local player. It releases tracking when sending stops or after about 2.5 seconds without a heartbeat. Disable the option and rebuild to remove the receiver.
 
 ## Menu icons
 

@@ -41,12 +41,14 @@ See [Build details](docs/Build.md) for custom icons and build processing.
 
 Control shape keys that are not in the menu from VRCQ. Off by default.
 
-Choose the keys in **Geniro → VRCQ → Runtime ShapeKey** and rebuild. **Local** is visible only to you, **Global** to everyone.
+Open **Geniro → VRCQ**, choose the keys under **Runtime ShapeKey** and rebuild. **Local** is visible only to you, **Global** to everyone.
 
 <img src="docs/images/shapekey-en.png" alt="Runtime ShapeKey window" width="480">
 
 ## Runtime Pose
 
-Open **Geniro → VRCQ → Runtime Pose**, select a Humanoid avatar and enable **Runtime Pose • Local only**. It is off by default. Save the scene and rebuild for Windows. The option uses the existing package dependencies.
+Open **Geniro → VRCQ**, select a Humanoid avatar and set **Visible to** under **Runtime Pose** to **Local** (only you) or **Global** (everyone). It is off by default. Then choose what VRCQ moves: the body, head, arms, legs, toes and fingers. Global needs 15 to 194 synced bits for the whole body. Fewer parts update faster. Choose the **Synced size** to balance update speed against your other gimmicks. Save the scene and rebuild for Windows. The option uses the existing package dependencies.
 
-Enable OSC in VRChat, wear the avatar and open **Avatar → Pose → Send to VRChat → Body and fingers (local)** in a compatible VRCQ. While sending, the pose temporarily takes over body and finger tracking on your PC. Select **Stop sending** to release it.
+Enable OSC in VRChat, wear the avatar and turn on **Show in VRChat** under **Avatar → Pose** in VRCQ 0.0.17 or later. While sending, the pose temporarily takes over body and finger tracking. Turn it off to release them.
+
+Other players may not see the fingers move. In our test, VRChat showed them its default hand whatever the avatar sent.

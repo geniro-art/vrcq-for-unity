@@ -26,6 +26,8 @@ namespace VRCQ.Editor
         private sealed class SelectionState
         {
             public bool pose;
+            public PoseScope scope;
+            public PoseSync sync;
             public readonly HashSet<Selection> local = new HashSet<Selection>();
             public readonly HashSet<Selection> global = new HashSet<Selection>();
         }
@@ -48,7 +50,9 @@ namespace VRCQ.Editor
             if (pose)
             {
                 var state = context.GetState<SelectionState>();
-                state.pose = pose.enabled && pose.local;
+                state.scope = new PoseScope(pose);
+                state.pose = pose.enabled && (pose.local || pose.global) && state.scope.Any;
+                state.sync = PoseSync.From(pose);
                 UnityEngine.Object.DestroyImmediate(pose);
             }
             var config = context.AvatarRootObject.GetComponent<VRCQShapeKeys>();
@@ -71,7 +75,7 @@ namespace VRCQ.Editor
             if (!avatar) return;
             var state = context.GetState<SelectionState>();
             Action<JObject> shapes = null;
-            if (state.pose) PoseBuild.Install(context, avatar);
+            if (state.pose) PoseBuild.Install(context, avatar, state.scope, state.sync);
             if (state.local.Count + state.global.Count != 0)
                 shapes = Install(context, avatar, state.local, state.global);
 
@@ -118,7 +122,7 @@ namespace VRCQ.Editor
             int cost = parameters.CalcTotalCost();
             if (cost > VRCExpressionParameters.MAX_PARAMETER_COST || model.count + added.Count > ShapeKeys.MaxParameters)
                 throw new InvalidOperationException($"Expression Parameters: {cost}/{VRCExpressionParameters.MAX_PARAMETER_COST} bits, " +
-                    $"{model.count + added.Count}/{ShapeKeys.MaxParameters} parameters. Reduce the selection in Geniro/VRCQ/Runtime ShapeKey.");
+                    $"{model.count + added.Count}/{ShapeKeys.MaxParameters} parameters. Reduce the selection in Geniro/VRCQ.");
 
             // Existing layers are read-only. Only the new controller and its appended
             // layers are edited. NDMF serializes the reachable machines, trees and clips.
