@@ -1,0 +1,855 @@
+:root {
+  color-scheme: light;
+  --ink: #222126;
+  --text: #44454e;
+  --muted: #676870;
+  --accent: #b45300;
+  --orange: #ff9b36;
+  --line: #e5e4e2;
+  --wrap: 1120px;
+  font: 16px/1.75 "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", Meiryo, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p, ol, ul, fieldset, legend { margin: 0; padding: 0 }
+fieldset, button { border: 0 }
+button, input { font: inherit; color: inherit }
+button { background: transparent; padding: 0 }
+button, summary, label:has(input) { cursor: pointer }
+img { display: block; max-width: 100% }
+svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.symbols { position: absolute; width: 0; height: 0 }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: .2em }
+a:hover { text-decoration: none }
+:focus-visible, label:has(input:focus-visible) { outline: 3px solid #357fe3; outline-offset: 4px }
+:lang(ja) { line-break: strict }
+html[lang=ja] [lang=en], html[lang=en] [lang=ja] { display: none }
+.wrap { width: min(var(--wrap), 89%); margin-inline: auto }
+.bar, nav, .brand, .github, #language, .actions, .actions > *, .app-link, .text-link,
+.eyebrow, .section-head, .switch div, .switch label,
+.url-row, footer .wrap, .viewer-bar, .viewer-bar button {
+  display: flex;
+  align-items: center;
+}
+.bar a, .actions a, .app-link, .text-link, footer a { color: inherit; text-decoration: none }
+header { border-bottom: 1px solid var(--line) }
+.bar { height: 70px; gap: 26px; font-size: 14px; font-weight: 600 }
+.brand { gap: 10px; font-size: 25px; font-weight: 800; letter-spacing: -.05em; margin-right: auto }
+nav { gap: 34px; margin-right: 14px }
+.github { gap: 5px }
+.github svg, .text-link svg { width: 1em; height: 1em }
+#language { gap: 8px; border-left: 1px solid var(--line); padding-left: 25px }
+.bar a:hover, #language:hover, .app-link:hover, footer a:hover { color: var(--accent) }
+
+/* Expression preview with stills from the VRCQ demo. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 79% 90%, #ffe7c5 0, transparent 46%),
+    linear-gradient(100deg, #fff 17%, #fffbf4 67%, #fff3e2);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#c07a3036 1px, transparent 1.25px) 50% 50% / 19px 19px;
+  mask-image: linear-gradient(105deg, transparent 38%, #000 78%);
+  z-index: -1;
+}
+.intro, .steps > li {
+  display: grid;
+  grid-template-columns: 46% 48%;
+  justify-content: space-between;
+}
+.intro { padding-block: 48px; align-items: center }
+.eyebrow { gap: 9px; color: var(--accent); font-size: 14px; font-weight: 700; letter-spacing: .045em }
+.eyebrow svg { width: 20px; height: 20px }
+h1 {
+  margin: 14px 0 17px;
+  font: 800 clamp(40px, 5.15vw, 64px)/1.1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -.061em;
+}
+h1 span { font-weight: 600; color: #d66104 }
+.lead { font-size: clamp(18px, 1.62vw, 21px); line-height: 1.5; font-weight: 700; letter-spacing: .01em }
+.actions { margin-top: 25px; gap: 12px; flex-wrap: wrap }
+.actions > * {
+  font-weight: 700;
+  border-radius: 11px;
+  padding: 0 21px;
+  gap: 10px;
+  min-height: 53px;
+  justify-content: center;
+  border: 1px solid transparent;
+  transition: background .15s;
+}
+.actions .primary {
+  background: var(--orange);
+  color: #211a0f;
+  box-shadow: inset 0 0 0 1px #ffb364, 0 3px 7px #a74a0015;
+  border-color: #f5932b;
+}
+.primary svg { stroke-width: 2.5 }
+.actions .primary:hover { background: #ffad56 }
+.actions .secondary { background: white; border-color: #d7d5d2; font-size: 15px; min-width: 164px }
+.actions .secondary:hover { background: #fff7ec; border-color: #ecbb86 }
+.app-link, .text-link { width: fit-content; font-weight: 600; font-size: 14px; gap: 8px; margin-top: 18px }
+.app-link { color: var(--text) }
+.app-link span, .text-link:hover span { text-decoration: underline; text-underline-offset: .22em }
+.requirements { color: var(--muted); margin-top: 12px; font-size: 12px; line-height: 1.7 }
+.requirements span { white-space: nowrap }
+.sr-only, .switch legend, input[type=radio] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.hero { border-bottom: 1px solid #eee3d4 }
+
+/* The controls overlap the empty side of the Unity camera view. */
+.demo {
+  display: grid;
+  align-items: center;
+  isolation: isolate;
+  container-type: inline-size;
+  user-select: none;
+}
+.scene, .demo-menu { grid-area: 1 / 1 }
+.scene {
+  position: relative;
+  isolation: isolate;
+  justify-self: end;
+  width: 78%;
+  overflow: hidden;
+  border-radius: clamp(16px, 4cqw, 24px);
+  box-shadow: 0 14px 30px -12px #603c173b, 0 2px 4px #603c1714;
+  background: #b4ddee;
+  --look-x: 0%;
+  --look-y: 0%;
+}
+/* The camera stays focused on the avatar. Leave room outside each edge for parallax. */
+.scene::before, .scene::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background-size: cover;
+}
+.scene::before { inset: -3.4%; background-image: url(images/guide/cove.webp) }
+.scene::after { inset: -1.8%; background-image: url(images/guide/terrace.webp) }
+.scene canvas { display: block; width: 100%; height: auto }
+.scene canvas:not(.ready) { background: url(images/guide/smile.webp) center top / 100% 200% }
+@media (prefers-reduced-motion: no-preference) {
+  .scene::before, .scene::after { transition: transform .65s cubic-bezier(.2,.75,.3,1) }
+  .scene::before { transform: translate(var(--look-x), var(--look-y)) }
+  .scene::after { transform: translate(calc(var(--look-x) * .46), calc(var(--look-y) * .46)) }
+  .scene canvas { touch-action: pan-y pinch-zoom }
+}
+.hand {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  top: 37.8%;
+  left: 74.6%;
+  transform: translate(-50%, -50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+.hand::before, .hand::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #ff8a1a;
+  box-shadow: 0 0 0 1px #98430098, 0 2px 5px #4d291f70;
+}
+.hand::after {
+  background: transparent;
+  box-shadow: none;
+  animation: pulse 1.8s ease-out infinite;
+}
+@keyframes pulse {
+  0% { transform: scale(1); opacity: 1 }
+  80%, 100% { transform: scale(2.15); opacity: 0 }
+}
+.hand:hover::before, .hand:active::before { transform: scale(1.22) }
+.hand:active { cursor: grabbing }
+.drag-hint {
+  position: absolute;
+  top: 7%;
+  right: 5%;
+  display: flex;
+  align-items: center;
+  gap: .3em;
+  color: #442709;
+  background: #fffaf1;
+  border-radius: 99px;
+  padding: .32em .75em;
+  font-size: clamp(11px, 2.45cqw, 13px);
+  font-weight: 700;
+  box-shadow: 0 2px 8px #29263d33;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.drag-hint svg { color: var(--accent); stroke-width: 2.4 }
+.demo.moved .drag-hint { opacity: 0; pointer-events: none }
+.demo.moved .hand::after { display: none }
+/* Miniature of VRCQ's glass window, menu tree and compact controls. */
+.demo-menu {
+  --gold: #ffac4e;
+  --line: #ffffff38;
+  --hover: #ffae5318;
+  position: relative;
+  z-index: 1;
+  align-self: start;
+  margin-top: 6%;
+  width: 42%;
+  min-width: 0;
+  color: #f5f6f7;
+  color-scheme: dark;
+  font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  background:
+    radial-gradient(ellipse at 32% 23%, #a060243f, transparent 66%),
+    linear-gradient(148deg, #33291eeb 10%, #433325ee 37%, #1d2029f5 66%, #2b354cf5);
+  backdrop-filter: blur(20px) saturate(125%);
+  border-radius: 10px;
+  border: 1px solid #ffffff5c;
+  box-shadow: 0 12px 28px -6px #23170861, 0 1px 3px #20190e28;
+}
+.demo-menu :focus-visible, .demo-menu label:has(:focus-visible) { outline: 2px solid #ffc37a; outline-offset: -2px }
+.demo-title, .demo-title button, #controls summary, .faces label, .jacket { display: flex; align-items: center }
+.demo-title { padding: 0 3px; border-bottom: 1px solid #ffffff1c }
+.demo-title button { justify-content: center; width: 32px; height: 36px; color: #eee }
+.demo-title button:hover { background: #ffffff1a; color: white }
+#move-demo {
+  flex: 1;
+  cursor: grab;
+  touch-action: none;
+  gap: 8px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+#move-demo svg { width: 20px; height: 20px; fill: var(--gold); stroke: none }
+.grip {
+  width: 30px;
+  height: 10px;
+  margin: auto;
+  background: radial-gradient(circle, currentColor 1px, transparent 1.25px) center / 5px 5px;
+  opacity: .58;
+}
+#move-demo:active { cursor: grabbing }
+#move-demo:hover .grip, #move-demo:focus-visible .grip { color: var(--gold); opacity: 1 }
+#fold-demo[aria-expanded=true] path + path { display: none }
+#controls { padding: 4px 10px 9px }
+#controls summary {
+  cursor: pointer;
+  border-radius: 5px;
+  height: 32px;
+  padding: 0 6px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 500;
+}
+#controls summary svg, .faces svg, .jacket svg { color: var(--gold) }
+#controls summary svg:last-child { margin-left: auto; width: 16px; height: 16px; transform: rotate(-90deg) }
+#controls details[open] summary svg:last-child { transform: none }
+#controls summary:hover, .faces label:hover, .jacket:hover { background: var(--hover) }
+.faces { min-width: 0 }
+.faces label, .jacket, .arm-control {
+  position: relative;
+  margin-left: 26px;
+  padding: 0 8px;
+  gap: 7px;
+  color: #e0dfe2;
+  border-radius: 5px;
+}
+.faces label, .jacket { min-height: 33px }
+.faces label::before, .jacket::before, .arm-control::before {
+  content: "";
+  position: absolute;
+  height: 100%;
+  bottom: 50%;
+  left: -12px;
+  width: 11px;
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+}
+.faces label:first-of-type::before, .jacket::before { height: calc(50% + 4px) }
+.faces label:has(:checked), .jacket:has(:checked) {
+  box-shadow: inset 0 0 0 1px #ff9c39d1;
+  color: #ffd397;
+}
+.faces label:has(:checked)::before, .jacket:has(:checked)::before { border-color: var(--gold) }
+.check { visibility: hidden; margin-left: auto; stroke-width: 2.4 }
+:checked ~ .check { visibility: visible }
+.jacket input {
+  appearance: none;
+  cursor: pointer;
+  margin: 0 0 0 auto;
+  padding: 2px;
+  width: 36px;
+  height: 20px;
+  background: #ffffff0d;
+  border: 1px solid #c4c1c1;
+  border-radius: 5px;
+}
+.jacket input::before {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  background: linear-gradient(#ffffff47, #ffffff0c);
+  transition: transform .13s;
+}
+.jacket input:checked { color: var(--gold); border-color: var(--gold) }
+.jacket input:checked::before { transform: translateX(16px) }
+.arm-control { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 0 }
+.arm-control::before { height: 16px; top: -5px }
+.arm-control output {
+  min-width: 46px;
+  padding: 1px 4px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  background: #ffffff0f;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.arm-control input {
+  grid-column: 1 / -1;
+  cursor: ew-resize;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  margin: 0;
+  background: transparent;
+  touch-action: pan-y;
+  --rail: linear-gradient(to right, var(--gold) var(--progress), #ffffff55 var(--progress));
+}
+.arm-control input::-webkit-slider-runnable-track { height: 4px; border-radius: 1px; background: var(--rail) }
+.arm-control input::-moz-range-track { height: 4px; border-radius: 1px; background: var(--rail) }
+.arm-control input::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -5.5px;
+  border-radius: 3px;
+  border: 2px solid var(--gold);
+  background: linear-gradient(#696058,#36343b);
+}
+.arm-control input::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 2px solid var(--gold);
+  background: linear-gradient(#696058,#36343b);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand::after { animation: none }
+  .jacket input::before { transition: none }
+}
+@container (max-width: 455px) {
+  .demo-menu { margin-top: 0; width: 44%; font-size: 12px }
+  .scene { width: 76% }
+  .demo-title button { width: 26px; height: 32px }
+  #move-demo { padding: 0 4px; gap: 5px }
+  .grip { width: 15px }
+  #controls { padding: 3px 5px 4px }
+  #controls summary { height: 26px; font-size: 13px; gap: 5px }
+  .faces label, .jacket, .arm-control { margin-left: 22px; padding-inline: 5px; gap: 5px }
+  .arm-control { row-gap: 0 }
+  .faces label, .jacket { min-height: 27px }
+  .arm-control output { min-width: 36px; font-size: 11px }
+}
+@media (max-width: 520px) {
+  .demo-menu { margin: -5% auto 0; width: 96%; font-size: 13px }
+  .demo-title button { width: 36px; height: 37px }
+  #move-demo { gap: 8px; padding: 0 8px }
+  .grip { width: 40px }
+  #controls:not([hidden]) { display: grid; grid-template-columns: 45% 1fr; gap: 4px 6px; padding: 4px 8px 8px }
+  #controls details:first-child { grid-column: 1 / -1 }
+  #controls summary { height: 32px; gap: 6px }
+  .faces { display: flex }
+  .faces label { flex: auto; justify-content: center; margin: 0; gap: 4px; padding: 0 3px; min-height: 36px }
+  .faces label::before, .faces .check { display: none }
+  .jacket, .arm-control { margin-left: 0; min-height: 39px; padding-inline: 6px }
+  .jacket::before, .arm-control::before { display: none }
+  .arm-control { row-gap: 0 }
+}
+@media (max-width: 360px) {
+  .demo-menu { width: 100%; font-size: 12px }
+  .arm-control label { font-size: 11px }
+}
+
+/* Instructions stay alongside their corresponding controls. */
+.section { padding-block: 48px }
+h2 { font-size: clamp(27px, 2.55vw, 34px); letter-spacing: -.025em; line-height: 1.4 }
+.section-head { gap: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--line) }
+.zoom-hint { display: flex; align-items: center; margin-left: auto; font-size: 13px; gap: 5px; color: var(--muted) }
+
+.switch div { padding: 4px; background: #f1f1f2; border-radius: 13px; gap: 3px }
+.switch label {
+  position: relative;
+  font-weight: 700;
+  justify-content: center;
+  padding: 8px 20px;
+  gap: 9px;
+  line-height: 26px;
+  border-radius: 10px;
+  color: #4b4d53;
+  min-width: 120px;
+}
+.switch label:has(:checked) { background: var(--ink); color: white; box-shadow: 0 1px 4px #25242422 }
+.switch label:not(:has(:checked)):hover { background: #fff }
+#setup:not(:has([value=vcc]:checked)) .vcc, #setup:has([value=vcc]:checked) .alcom { display: none }
+.steps { list-style: none; counter-reset: step }
+.steps > li { position: relative; counter-increment: step; padding: 36px 0; align-items: center }
+.steps > li + li { border-top: 1px solid var(--line) }
+.steps > li:last-child { padding-bottom: 4px }
+.instructions { padding-left: 58px; position: relative }
+.instructions::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -3px;
+  display: grid;
+  place-items: center;
+  background: #fff0dc;
+  color: var(--accent);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font: 700 19px/1 system-ui, sans-serif;
+}
+h3 { font-size: clamp(20px, 1.85vw, 23px); letter-spacing: -.015em; line-height: 1.5; margin-bottom: 15px }
+.section p { color: var(--text); margin-top: 9px; line-height: 1.85; text-wrap: balance; overflow-wrap: anywhere }
+.section p strong, .section p a { display: inline-block; max-width: 100% }
+.section p:lang(ja) { word-break: keep-all }
+.instructions > p { line-height: 1.95 }
+.section strong { color: var(--ink); font-weight: 700 }
+.section .note { color: var(--muted); font-size: 14px; margin-top: 14px }
+.add-symbol {
+  display: inline-grid;
+  place-items: center;
+  width: 1.2em;
+  height: 1.2em;
+  border: 1.5px solid;
+  border-radius: 50%;
+  font-size: .95em;
+  line-height: 1;
+  color: var(--ink);
+}
+kbd { font: inherit; font-weight: 600; padding: 0 .35em; border: 1px solid #bfbfc4; border-bottom-width: 2px; border-radius: 4px }
+.tip { margin-top: 15px; font-size: 14px }
+summary { list-style: none; font-weight: 600 }
+summary::-webkit-details-marker { display: none }
+.tip summary { color: var(--accent); width: fit-content; padding: 3px 0 }
+.tip summary:hover { color: var(--accent); text-decoration: underline; text-underline-offset: .25em }
+.tip summary::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  margin: 0 10px 3px 3px;
+  transform: rotate(45deg);
+}
+.tip[open] summary::before { transform: rotate(225deg); margin-bottom: -1px }
+.tip label { display: block; margin-top: 12px; font-weight: 600 }
+.tip .text-link { margin-top: 7px }
+.url-row { padding: 4px 4px 4px 10px; border-radius: 9px; border: 1px solid #dedcda; gap: 6px; background: #faf9f8 }
+.url-row input { min-width: 0; flex: 1; font: 13px/1.6 ui-monospace, monospace; border: 0; background: none }
+.url-row button { font-weight: 600; color: var(--accent); border-radius: 6px; padding: 6px 10px; background: #ffebd3 }
+.url-row button:hover { background: #ffdab2 }
+
+/* Annotations are percentages of the unmodified screenshots. */
+.shots { display: grid; gap: 15px; min-width: 0 }
+.shot {
+  position: relative;
+  display: block;
+  cursor: zoom-in;
+  border-radius: 11px;
+  background: #202126;
+}
+.shot img { width: 100%; height: auto; border-radius: inherit }
+.shot[href]:hover { box-shadow: 0 0 0 3px #ffdcb6 }
+.shot:not(.osc)::after {
+  content: "";
+  position: absolute;
+  inset: var(--mark);
+  border: 2px solid #ffa531;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #3b1f1055;
+}
+.alcom.repo { --mark: 65% 1.1% 4.5% 74% }
+html[lang=en] .alcom.repo { --mark: 65% 1.1% 4.5% 76.2% }
+.alcom.project { --mark: 42% 8.4% 10% 84% }
+html[lang=en] .alcom.project { --mark: 42% 10.9% 10% 79% }
+.vcc.repo { --mark: 86% 3% 4.2% 51.3%; width: min(100%, 440px); justify-self: center }
+.vcc.project { --mark: 47% 3.6% 10% 82% }
+.shot.package::after { aspect-ratio: 1; border-radius: 50% }
+.alcom.package { --mark: 62.5% auto auto 88.2% }
+.alcom.package::after { width: 4.1% }
+html[lang=en] .alcom.package { --mark: 62.5% auto auto 89.2% }
+.vcc.package { --mark: 64% auto auto 89% }
+.vcc.package::after { width: 4.4% }
+.unity { --mark: 51% 1.9% 3% 70% }
+.credit { justify-self: end; font-size: 12px; color: var(--muted) }
+.osc { background: transparent; padding: 5px }
+#use { background: #fffbf6; border-top: 1px solid #ede6db; scroll-margin-top: 16px }
+#use:target { min-height: calc(100svh - 96px); display: grid; align-items: center }
+.example .connect { margin: 19px 0 28px; font-size: 15px; text-wrap: pretty }
+.connect span { display: inline-block }
+.examples { width: fit-content; min-width: 0 }
+.examples div {
+  display: flex;
+  border: 1px solid #e4ddd7;
+  border-radius: 12px;
+  background: white;
+  padding: 4px;
+  gap: 3px;
+}
+.examples label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 7px;
+  padding: 9px 15px;
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.examples label:hover { background: #fff2df }
+.examples label:has(:checked) { background: var(--ink); color: white }
+.examples label:has(:checked) svg { color: #ffac51 }
+.example:not(:has([value=expression]:checked)) .expression,
+.example:not(:has([value=object]:checked)) .object,
+.example:not(:has([value=pose]:checked)) .pose,
+.example:has(#preview-action:checked) .off,
+.example:has(#preview-action:not(:checked)) .on { display: none }
+
+.walkthrough {
+  --panel-width: 448px;
+  display: grid;
+  grid-template-columns: var(--panel-width) minmax(0, 1fr);
+  grid-template-areas: "app game" "unity game";
+  gap: 16px 36px;
+}
+.app-view { grid-area: app }
+.walkthrough:has(.game-view[hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "app" "unity"; max-width: 620px }
+.walkthrough h3 {
+  min-height: 36px;
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+}
+.app-view .shot, .game-view .scene {
+  box-shadow: 0 10px 22px -14px #51270387, 0 0 0 1px #2c1c1012;
+  border-radius: 12px;
+}
+.shot.expression:not(.editor) { --mark: 21.2% 46.8% 71.1% 30.4% }
+.shot.object:not(.editor) { --mark: 30.5% 2.65% 61.15% 30.4% }
+.shot.pose.on { --mark: 14.2% 52.9% 74% 39.5% }
+.shot.pose.off { --mark: 44.7% 49% 43.5% 43.4% }
+.shot.pose:not(.editor)::after { border-radius: 50% }
+.walkthrough .shot::after { box-sizing: border-box; border-width: 1.5px; border-radius: 4px }
+.app-view p { margin-top: 13px; line-height: 1.7 }
+
+/* Fixed-size excerpts show just the Unity controls for the current example. */
+.editor-view {
+  grid-area: unity;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 144px;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 3px 10px;
+  height: 88px;
+  padding: 0 14px;
+  border: 1px solid #e8dfd3;
+  background: #f6f2ec;
+  border-radius: 11px;
+}
+.editor-view h3 {
+  min-height: 0;
+  margin: 0;
+  gap: 6px;
+  font-size: 13px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: #53515a;
+}
+.editor-view h3 svg { width: 15px; height: 15px }
+.editor-view h3 span { color: var(--muted); font-weight: 400; margin-left: 6px; font-size: 12px }
+.example .editor-view p { margin: 0; font-size: 13px; line-height: 1.55; text-wrap: pretty }
+.editor-view .editor {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+  height: 48px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #414141;
+}
+.editor-view .editor img {
+  height: 100%;
+  object-fit: none;
+  object-position: var(--crop);
+}
+.editor-view .editor.expression { --crop: -15px -118px; --mark: 22px auto auto 24px }
+.editor-view .editor.object { --crop: -15px -138px; --mark: 22px auto auto 24px }
+.editor-view .editor.pose { --crop: -201px -190px; --mark: 9px auto auto calc(50% - 52.5px) }
+.editor-view .editor.pose img { width: 107px; margin-inline: auto; clip-path: inset(9px 1px 8px) }
+.editor-view .editor::after { width: 95px; height: 23px }
+.editor-view .editor.pose::after { width: 105px; height: 31px }
+/* Enlarging a strip reveals the whole editor window. */
+.full .shot.editor { width: min(820px, 92vw); min-width: 626px }
+.full .editor.expression { --mark: 27.1% 78% 68% 5.9% }
+.full .editor.object { --mark: 31.1% 78% 64% 5.9% }
+.full .editor.pose { --mark: 38.5% 50.9% 55.6% 32.1% }
+
+.game-view:not([hidden]) {
+  grid-area: game;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 36px 1fr;
+  row-gap: 12px;
+}
+.game-view h3 { margin: 0 }
+.game-view h3 small {
+  color: var(--accent);
+  background: #ffead0;
+  font-size: 12px;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+.try-action { display: contents }
+.game-view .scene {
+  grid-area: 2 / 1 / 3 / -1;
+  justify-self: stretch;
+  width: auto;
+  cursor: pointer;
+}
+.game-view .scene::before { background-position: center }
+.game-view .scene::after { background-position: center 8% }
+/* Show the right hand on the same side as the mannequin in the app. */
+.game-view canvas {
+  position: absolute;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+.example:has([value=expression]:checked) .game-view canvas {
+  width: 155%;
+  height: 155%;
+  left: -39%;
+  top: -8%;
+}
+.action-row {
+  grid-area: 1 / 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 11px;
+  border: 1px solid #dccbb8;
+  border-radius: 9px;
+  background: white;
+  font-weight: 650;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.try-action:hover .action-row { border-color: #e99141; background: #fff6ea }
+#preview-action {
+  appearance: none;
+  flex: none;
+  margin: 0;
+  background: #75747c;
+  border-radius: 20px;
+  width: 40px;
+  padding: 3px;
+  cursor: pointer;
+}
+#preview-action::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #643c1661;
+}
+#preview-action:checked { background: #d76908 }
+#preview-action:checked::before { transform: translateX(18px) }
+.example-foot {
+  margin-top: 24px;
+  border-top: 1px solid #ede6db;
+  padding-top: 17px;
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.example-foot .note, .example-foot .text-link { margin: 0; text-wrap: pretty }
+.example-foot .text-link { font-size: 14px }
+
+@media (max-width: 1100px) {
+  .walkthrough { --panel-width: 390px; column-gap: 26px }
+}
+@media (max-width: 940px) {
+  .walkthrough { --panel-width: 326px; column-gap: 22px }
+  .example .zoom-hint, .editor-view h3 span { display: none }
+  .app-view h3, .game-view h3 { font-size: 17px }
+  .editor-view { grid-template-columns: 1fr 125px; padding: 0 10px }
+  .action-row { font-size: 13px; gap: 8px }
+}
+@media (max-width: 790px) {
+  .example .section-head { flex-wrap: wrap }
+  .example .connect { margin: 15px 0 20px; font-size: 14px }
+  .walkthrough { grid-template-areas: "app" "game" "unity"; grid-template-columns: minmax(0, 1fr); gap: 16px }
+  .game-view .scene { aspect-ratio: 4 / 3 }
+  .app-view h3 { min-height: 0; margin-bottom: 8px }
+  .app-view p { margin-top: 9px }
+  .game-view h3 small { font-size: 11px; padding: 2px 5px }
+  .example-foot { margin-top: 18px; padding-top: 13px }
+}
+@media (max-width: 360px) {
+  .editor-view { grid-template-columns: 1fr 107px; gap: 3px 5px; padding: 0 8px }
+  .editor-view .editor.expression { --crop: -32px -118px; --mark: 22px auto auto 7px }
+  .editor-view .editor.object { --crop: -32px -138px; --mark: 22px auto auto 7px }
+  .example .editor-view p { font-size: 12px }
+}
+.text-link { color: var(--accent); font-size: 15px }
+footer { border-top: 1px solid var(--line); font-size: 13px; color: var(--muted) }
+footer .wrap { padding-block: 26px; justify-content: space-between; gap: 15px; flex-wrap: wrap }
+
+body:has(dialog[open]) { overflow: hidden }
+dialog {
+  width: fit-content;
+  max-width: min(94vw, 1280px);
+  max-height: 94dvh;
+  border: none;
+  padding: 0;
+  border-radius: 15px;
+  color: var(--ink);
+}
+dialog::backdrop { background: #17161ed4 }
+.viewer-bar { gap: 20px; padding: 12px 16px; justify-content: space-between; font-size: 14px }
+.viewer-bar button { font-weight: 600; gap: 6px; white-space: nowrap; min-height: 32px }
+.full { max-height: 78dvh; overflow: auto }
+.full .shot { width: min(1180px, 92vw); min-width: 860px; cursor: auto; border-radius: 0 }
+.full .vcc.repo { width: min(860px, 92vw); min-width: 550px }
+.full .alcom.repo { width: min(1040px, 92vw); min-width: 680px }
+.full .unity { min-width: 510px; width: min(870px, 92vw) }
+.full :is(.expression, .object, .pose) { min-width: 730px }
+.full .osc { min-width: 720px }
+.full .shot::after { border-width: 3px }
+
+@media (max-width: 1100px) {
+  .wrap { width: 92% }
+  .intro, .steps > li { grid-template-columns: 48% 48% }
+  .actions > * { padding-inline: 16px }
+
+  .instructions { padding-left: 48px }
+  .instructions::before { width: 34px; height: 34px; top: 0; font-size: 17px }
+  .examples label { padding-inline: 10px; font-size: 14px; gap: 5px }
+}
+@media (max-width: 940px) {
+  .examples label { padding-inline: 9px; font-size: 13px }
+  .intro { padding-block: 38px }
+  .actions { gap: 8px }
+  .actions > * { padding-inline: 11px; font-size: 14px; gap: 6px; min-height: 48px }
+  .actions .secondary { min-width: 132px; font-size: 14px }
+  nav { gap: 20px }
+  .section { padding-block: 40px }
+  .steps > li { padding-top: 32px }
+  .steps > li:not(:last-child) { padding-bottom: 32px }
+  .section p { font-size: 15px }
+  .instructions { padding-left: 0 }
+  .instructions::before { top: -2px }
+  .instructions h3 { margin-left: 46px }
+}
+@media (max-width: 790px) {
+  .wrap { width: min(90%, 600px) }
+  .bar { height: auto; flex-wrap: wrap; gap: 8px 20px; padding: 12px 0 10px }
+  .brand { font-size: 21px; gap: 8px }
+  .brand img { width: 29px; height: auto }
+  #language { padding-left: 17px }
+  nav { order: 1; width: 100%; justify-content: center; gap: 0; margin: 0; padding-top: 7px; border-top: 1px solid #f3f1ee }
+  .intro, .steps > li { grid-template-columns: minmax(0, 1fr); gap: 22px }
+  .intro { padding: 34px 0; gap: 27px }
+  .hero::before { mask-image: linear-gradient(transparent 38%, #000) }
+  nav a { text-align: center; flex: 1 }
+  nav a + a { border-left: 1px solid var(--line) }
+  .pitch { text-align: center }
+  .demo { width: min(100%, 535px); margin-inline: auto }
+  .eyebrow, .actions { justify-content: center }
+  h1 { font-size: clamp(36px, 10.6vw, 58px); margin: 9px 0 12px }
+  .actions { margin-top: 20px }
+  .actions > * { padding-inline: 18px; gap: 9px }
+  .app-link { margin: 13px auto 0; font-size: 13px }
+  .section { padding: 36px 0 }
+  .section-head { padding-bottom: 18px; gap: 16px }
+  .switch label { min-width: 100px; padding: 6px 10px; font-size: 14px; gap: 5px }
+  .steps > li { padding-top: 28px; gap: 17px }
+  .steps > li:not(:last-child) { padding-bottom: 28px }
+  .text-link { margin-top: 12px; font-size: 14px }
+  .shot { border-radius: 8px }
+  footer .wrap { gap: 6px; padding: 20px 0 }
+  .viewer-bar { font-size: 13px }
+}
+@media (max-width: 620px) {
+  .section-head { flex-wrap: wrap; gap: 10px 4vw }
+  .zoom-hint { width: 100%; font-size: 12px }
+}
+@media (max-width: 520px) {
+  .demo { display: block; min-height: calc(75vw + 204px) }
+  .scene { width: 100%; border-radius: 19px 19px 11px 11px }
+  .drag-hint { top: 6%; font-size: 12px }
+  .examples { width: 100% }
+  .examples label { padding: 10px 5px }
+  .section-head h2 { font-size: clamp(22px, 6.5vw, 27px) }
+  .switch label { min-width: 0; padding: 6px clamp(7px, 3vw, 15px); font-size: 13px }
+  .switch img { width: 19px; height: auto }
+  .actions > * { padding-inline: 9px; gap: 5px }
+  .actions .primary { flex: auto; min-width: 175px }
+  .actions .secondary { min-width: 125px }
+  .lead { font-size: clamp(15px, 4.35vw, 18px); text-wrap: balance }
+  .eyebrow { font-size: 13px }
+  .shots { gap: 10px }
+  .shots .shot::after { border-width: 1.5px; border-radius: 4px }
+  .steps h3 { font-size: 18px; margin-left: 41px }
+  .instructions::before { width: 30px; height: 30px; font-size: 16px }
+}
+@media (max-width: 360px) {
+  .requirements { font-size: 11px }
+  .switch label { padding-inline: 6px }
+  .section p { font-size: 14px }
+  .actions .secondary { flex: auto }
+  .bar { gap: 8px 12px }
+  #language { padding-left: 12px }
+}

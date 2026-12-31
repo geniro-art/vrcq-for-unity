@@ -8,15 +8,23 @@ Runtime ShapeKey selections are saved on the avatar in your scene. NDMF reads th
 
 At the end of SDK preprocessing, the package reads the menu and parameter types and embeds a manifest in the avatar. Keep **Apply on Build** enabled in NDMF. The PC you use VRCQ on does not need Unity or NDMF.
 
+Global keys either have a synced Float each (8 bits) or take turns, like Runtime Pose. Taking turns syncs only the Ints and Bools whose names start with `VRCQ_SK_Sync/` and moves on every 0.25 seconds.
+
+## Runtime Object
+
+Like Object Toggle in Modular Avatar, an FX layer animates the active state of each object. Every object adds an unsaved Bool whose name starts with `VRCQ_OB_L_` or `VRCQ_OB_G_`. The Local layer runs only for the wearer. Humanoid bones and their parents, `EditorOnly` objects and branches without components are not listed. Objects that an animation switches, or that share a name with a sibling, are protected. The build leaves out objects that are gone, or that another tool now animates, with a warning.
+
 ## Runtime Pose
 
 The optional receiver uses an editor-only setting on the avatar root. NDMF reads and removes this setting from the build copy. With the option enabled, it preserves the existing Action controller layers and adds a local pose layer to a private controller. A Humanoid Animator and a standard Animator Controller in Action are required. Test any other actions that override tracking with **Build & Test**.
 
 The receiver adds up to 99 floats, two bools and an int under `VRCQ/Pose/`, only for the parts you chose. Parts left out keep their tracking, and stand still in the pose layer. Fingers alone go to the Gesture layer, so everything else keeps its usual motion. A few extra `VRCQ_C1_` parameters carry the reference joint positions, arm axes and balance measurements. All these parameters are unsaved, count towards the 8,192 slot limit and cost zero network bits. The reference data is readable through OSCQuery and contains no mesh or textures.
 
-With **Global**, the wearer's Animator also copies the pose into a few synced integers, a new step every 0.25 seconds, together with the step number in bools. The Animator of every other player copies them back and shows the pose once all steps have arrived. With one bend per finger, joints and spreads are rebuilt from 12 values, so the whole body has 71 synced values. With each joint it has 99. The panel lists up to six sizes, from 15 to 194 bits for the whole body with one bend per finger. The build stops with a message if the avatar exceeds 256 bits.
+With **Global**, the wearer's Animator also copies the pose into a few synced integers, a new step every 0.25 seconds, together with the step number in bools. The Animator of every other player copies them back and shows the pose once all steps have arrived. With one bend per finger, joints and spreads are rebuilt from 12 values, so the whole body has 71 synced values. With each joint it has 99. The panel lists up to six sizes, from 15 to 194 bits for the whole body with one bend per finger. **Automatic** picks the largest size that fits during the build, after Modular Avatar and with room for the Global choices of Runtime Object. If Runtime ShapeKey is automatic too, they share the space so that the slower of the two is as fast as possible. It cannot count what other tools add later. The build stops with a message if the avatar exceeds 256 bits.
 
 VRChat puts its own hand pose on other players after their Animator has run, so finger muscles alone would not show. With **Global** and fingers, the build therefore adds a hidden object and a VRC Rotation Constraint for each finger joint, up to 30 of each, and a layer in FX. The constraints are on only while another player sees the pose. They count towards the constraint limit of the performance rank.
+
+When Local and Global have different parts, the build adds separate layers for the wearer and for other players. The wearer sees the parts of both, and others see only those of Global. A side with only fingers uses Gesture, any other uses Action.
 
 With **Local**, the layer starts only for the local player. It releases tracking when sending stops or after about 2.5 seconds without a heartbeat. Disable the option and rebuild to remove the receiver.
 

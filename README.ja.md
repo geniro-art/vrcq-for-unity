@@ -1,5 +1,7 @@
 <div align="center">
 
+<a href="https://vrcq.dev/#unity-install"><img src="docs/images/cover-ja.jpg" width="960" alt="VRCQ for Unity"></a>
+
 # VRCQ for Unity
 
 **アバターの Expression Menu を [VRCQ](https://github.com/geniro-art/VRCQ/blob/main/README.ja.md) につなぐ Unity パッケージ**
@@ -37,17 +39,37 @@ https://github.com/geniro-art/vrcq-for-unity.git?path=/Packages/dev.vrcq.unity#v
 
 アイコンの指定方法やビルド時の処理は [ビルドの仕様](docs/Build.ja.md) をご覧ください。
 
+## 機能をオンにする
+
+**Geniro → VRCQ** を開きます。**Overview** タブで、機能ごとの **Local**（自分だけ）と **Global**（全員）を切り替えます。**すべて** で、まとめてオン・オフもできます。次のビルドで自動的に反映されます。機能の名前をクリックすると、対象を選べます。
+
+<img src="docs/images/overview-ja.png" alt="Overview" width="480">
+
 ## おまけ: Runtime ShapeKey
 
 メニューにないシェイプキーも、VRCQ から操作できるようになります。初期状態はオフです。
 
-**Geniro → VRCQ** を開き、**Runtime ShapeKey** で使うキーを選んで再ビルドします。**Local** は自分だけ、**Global** は他の人にも反映されます。
+**Geniro → VRCQ** を開き、**Runtime ShapeKey** タブで使うキーを選んで再ビルドします。**Local** は自分だけ、**Global** は他の人にも反映されます。両方で選んだキーは別々に動かせて、自分には Local、ほかの人には Global の値が見えます。
+
+Global は **同期サイズ** で、使うビット数と反映の速さを選べます。40 キーなら、14 ビットで約 10 秒、51 ビットで約 2 秒です。**自動** は、空いている分に合わせます。
 
 <img src="docs/images/shapekey-ja.png" alt="Runtime ShapeKey の選択画面" width="480">
 
+## Runtime Object
+
+服や小物などのオブジェクトを、VRCQ からオン・オフできます。初期状態はオフです。
+
+**Geniro → VRCQ** の **Runtime Object** タブで、オブジェクトを選んで再ビルドします。**Local** は自分だけ、**Global** は他の人にも反映され、1 個につき 1 ビットを同期に使います。最初の状態は、シーンでの表示・非表示と同じです。VRCQ 0.0.19 以降では **アバター → Object** に、それより前では **Expression** に、アバターの階層に沿ったスイッチとして並びます。親をオフにすると、子も見えなくなります。既存のアニメーションが切り替えるオブジェクトは選べません。
+
+<img src="docs/images/object-ja.png" alt="Runtime Object の選択画面" width="480">
+
+**Expression Menu** タブでは、VRCQ に入れる操作をフォルダーごと、または1つずつ選べます。最初はすべて入ります。VRChat のメニューは変わりません。
+
 ## Runtime Pose
 
-**Geniro → VRCQ** を開いて Humanoid アバターを選び、**Runtime Pose** の **見える相手** を **Local**（自分だけ）か **Global**（全員）にします。初期状態はオフです。続けて、VRCQ で動かす範囲を胴体・頭・腕・脚・つま先・指から選びます。Global は、全身で 15〜194 ビットを同期に使います。範囲を減らすと、更新が速くなります。更新の速さとほかのギミックの使用量に合わせて、**同期サイズ** を選んでください。シーンを保存し、Windows 向けに再ビルドしてください。追加のパッケージは不要です。
+**Geniro → VRCQ** を開いて Humanoid アバターを選び、**Runtime Pose** タブで **Local**（自分だけ）か **Global**（全員）にチェックを入れます。初期状態は両方オフです。続けて、VRCQ で動かす部位を、Local と Global で別々に選びます。腕、手、脚、つま先は、「両方」をまとめて選ぶか、左と右を別々に選べます。手の下では、指ごとに **All** か、関節 **1**〜**3**（1 が根元）から動かすものを選べます。Global の **All** は指ごとに 1 つの曲げにまとめて送り、**1**〜**3** は関節を別々に送ります。一番上の **All** は、すべての指をまとめて選びます。左と右を別々に選ぶと、動かし方も手ごとに変えられます。Global の部位は自分にも見えます。Global は、全身で 15〜194 ビットを同期に使います。範囲を減らすと、更新が速くなります。更新の速さとほかのギミックの使用量に合わせて、**Global** の **同期サイズ** を選んでください。**自動** は、ほかで使っていないビットを使って、できるだけ速く更新します。シーンを保存し、Windows 向けに再ビルドしてください。追加のパッケージは不要です。
+
+<img src="docs/images/pose-ja.png" alt="Runtime Pose の設定画面" width="480">
 
 VRChat で OSC を有効にして対象のアバターに着替え、VRCQ 0.0.17 以降で **アバター → ポーズ** を開いて **VRChatに反映** をオンにします。送信中は手足や指のトラッキングを一時的に置き換えます。オフにすると元に戻せます。
 

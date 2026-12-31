@@ -51,6 +51,8 @@ namespace VRCQ.Editor
         {
             internal VRCExpressionParameters parameters;
             internal Action<JObject> shapes;
+            internal bool menu;
+            internal HashSet<string> hidden;
         }
         private static readonly ConditionalWeakTable<GameObject, Prepared> prepared =
             new ConditionalWeakTable<GameObject, Prepared>();
@@ -99,10 +101,11 @@ namespace VRCQ.Editor
             pending = null;
         }
 
-        internal static void Prepare(GameObject copy, VRCExpressionParameters parameters, Action<JObject> shapes)
+        internal static void Prepare(GameObject copy, VRCExpressionParameters parameters, Action<JObject> shapes,
+            bool menu = true, HashSet<string> hidden = null)
         {
             prepared.Remove(copy);
-            prepared.Add(copy, new Prepared { parameters = parameters, shapes = shapes });
+            prepared.Add(copy, new Prepared { parameters = parameters, shapes = shapes, menu = menu, hidden = hidden });
         }
 
         private static void Capture(object sender, object target)
@@ -138,7 +141,7 @@ namespace VRCQ.Editor
             }
             prepared.Remove(copy);
             var icons = new ExpressionIcons();
-            var menu = ExpressionExport.Capture(avatar, icons);
+            var menu = ExpressionExport.Capture(avatar, icons, output.menu, output.hidden);
             output.shapes?.Invoke(menu);
             menu["avatar"] = id;
             var controls = pending?.Manifests ?? new JArray();

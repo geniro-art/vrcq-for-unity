@@ -3,40 +3,112 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor.Animations;
-using UnityEngine;
-using VRC.SDK3.Avatars.Components;
-using Change = VRC.SDKBase.VRC_AvatarParameterDriver.Parameter;
-using ChangeType = VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType;
 using Expression = VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters;
 
 namespace VRCQ.Editor
 {
-    // The body parts that a pose moves. The setting itself is gone by the time
-    // the receiver is generated, so keep a copy.
+    // The body parts that a pose moves for one audience. The setting itself is
+    // gone by the time the receiver is generated, so keep a copy.
     internal readonly struct PoseScope
     {
-        internal readonly bool body, head, arms, legs, toes, joints, fingers;
+        // HumanTrait muscles, then RootT (95-97) and RootQ (98-104). Eyes and jaw stay with VRChat.
+        // Each part is what VRChat can stop tracking on its own. The right side comes after the left.
+        internal enum Part { Body, Head, LeftArm, RightArm, LeftFingers, RightFingers, LeftLeg, RightLeg, LeftToes, RightToes, None }
 
-        internal PoseScope(VRCQPose pose)
+        // Four bits per finger from the thumb on: one bend for all of it, or joints 1 to 3 on their own.
+        internal const int AsOne = 0x11111, EachJoint = 0xEEEEE;
+
+        // Bits of the parts, and the fingers of each hand.
+        readonly int parts, leftDigits, rightDigits;
+
+        PoseScope(int parts, int leftDigits, int rightDigits)
         {
-            body = pose.body;
-            head = pose.head;
-            arms = pose.arms;
-            legs = pose.legs;
-            toes = pose.legs && pose.toes;
-            fingers = pose.fingers != VRCQPose.Fingers.Off;
-            joints = pose.fingers == VRCQPose.Fingers.Joints;
+            if (leftDigits == 0) parts &= ~Bit(Part.LeftFingers);
+            if (rightDigits == 0) parts &= ~Bit(Part.RightFingers);
+            this.parts = parts;
+            this.leftDigits = (parts & Bit(Part.LeftFingers)) != 0 ? leftDigits : 0;
+            this.rightDigits = (parts & Bit(Part.RightFingers)) != 0 ? rightDigits : 0;
         }
 
-        // Fingers alone go to the Gesture layer, which covers only the hands.
-        internal bool OnlyFingers => fingers && !body && !head && !arms && !legs;
-        internal bool Any => body || head || arms || legs || fingers;
+        static int Bit(Part part) => 1 << (int)part;
 
-        // HumanTrait muscles, then RootT (95-97) and RootQ (98-104). Eyes and jaw stay with VRChat.
-        internal bool Has(int channel) =>
-            channel < 9 ? body : channel < 15 ? head : channel < 21 ? false
-            : channel == 28 || channel == 36 ? toes : channel < 37 ? legs
-            : channel < 55 ? arms : channel < 95 ? fingers : body;
+        static PoseScope Of(bool body, bool head, bool arms, VRCQPose.Side armSide, bool legs, VRCQPose.Side legSide,
+            bool toes, VRCQPose.Side toeSide, VRCQPose.Fingers fingers, VRCQPose.Side fingerSide, int leftDigits, int rightDigits)
+        {
+            int parts = (body ? Bit(Part.Body) : 0) | (head ? Bit(Part.Head) : 0);
+            void Add(bool on, VRCQPose.Side side, Part left)
+            {
+                if (on && side != VRCQPose.Side.Right) parts |= Bit(left);
+                if (on && side != VRCQPose.Side.Left) parts |= Bit(left + 1);
+            }
+            Add(arms, armSide, Part.LeftArm);
+            Add(fingers != VRCQPose.Fingers.Off, fingerSide, Part.LeftFingers);
+            Add(legs, legSide, Part.LeftLeg);
+            // Toes move only with their leg.
+            int feet = parts >> (int)Part.LeftLeg & 3;
+            Add(toes, toeSide, Part.LeftToes);
+            parts &= ~(Bit(Part.LeftToes) | Bit(Part.RightToes)) | feet << (int)Part.LeftToes;
+            return new PoseScope(parts, leftDigits, rightDigits);
+        }
+
+        // The parts that a new component starts with.
+        internal static readonly PoseScope All = new PoseScope(Bit(Part.None) - 1, AsOne, AsOne);
+
+        internal static PoseScope Local(VRCQPose p) => !p ? All
+            : Of(p.body, p.head, p.arms, p.armSide, p.legs, p.legSide, p.toes, p.toeSide, p.fingers, p.fingerSide,
+                Digits(p.leftDigits, p.fingers), Digits(p.rightDigits, p.fingers));
+
+        internal static int Digits(int saved, VRCQPose.Fingers fingers) =>
+            saved >= 0 ? saved : fingers == VRCQPose.Fingers.Joints ? EachJoint : AsOne;
+
+        internal static PoseScope Global(VRCQPose p)
+        {
+            if (!p || !p.separate) return Local(p);
+            var e = p.everyone;
+            return Of(e.body, e.head, e.arms, e.armSide, e.legs, e.legSide, e.toes, e.toeSide, e.fingers, e.fingerSide,
+                Digits(e.leftDigits, e.fingers), Digits(e.rightDigits, e.fingers));
+        }
+
+        // Everything that the wearer sees: the parts of each option that is on.
+        internal static PoseScope Wearer(VRCQPose p)
+        {
+            var scope = default(PoseScope);
+            if (!p || !p.enabled) return scope;
+            if (p.local) scope = Local(p);
+            if (!p.global) return scope;
+            var all = Global(p);
+            return new PoseScope(scope.parts | all.parts, scope.leftDigits | all.leftDigits, scope.rightDigits | all.rightDigits);
+        }
+
+        internal bool Has(Part part) => part != Part.None && (parts & Bit(part)) != 0;
+        internal bool Body => Has(Part.Body);
+        internal bool Fingers => Has(Part.LeftFingers) || Has(Part.RightFingers);
+        internal int Digits(Part hand) => hand == Part.LeftFingers ? leftDigits : hand == Part.RightFingers ? rightDigits : 0;
+        internal bool AllDetailed => Fingers && ((leftDigits | rightDigits) & AsOne) == 0;
+        // Whether a finger channel comes from the one bend of its finger.
+        internal bool Together(int channel) => (Digits(Of(channel)) >> (channel - 55) % 20 / 4 * 4 & 1) != 0;
+        internal bool Any => parts != 0;
+        // Fingers alone go to the Gesture layer, which covers only the hands.
+        internal bool OnlyFingers => Any && (parts & ~(Bit(Part.LeftFingers) | Bit(Part.RightFingers))) == 0;
+
+        internal static Part Of(int channel) =>
+            channel < 9 ? Part.Body : channel < 15 ? Part.Head : channel < 21 ? Part.None
+            : channel == 28 ? Part.LeftToes : channel == 36 ? Part.RightToes : channel < 28 ? Part.LeftLeg : channel < 37 ? Part.RightLeg
+            : channel < 46 ? Part.LeftArm : channel < 55 ? Part.RightArm
+            : channel < 75 ? Part.LeftFingers : channel < 95 ? Part.RightFingers : Part.Body;
+
+        internal bool Has(int channel)
+        {
+            var part = Of(channel);
+            if (!Has(part) || part != Part.LeftFingers && part != Part.RightFingers) return Has(part);
+            // The first joint has the bend and the spread.
+            int k = (channel - 55) % 20, joint = Math.Max(1, k % 4);
+            return Together(channel) || (Digits(part) >> k / 4 * 4 + joint & 1) != 0;
+        }
+
+        // The desktop needs the values of every joint to move a hand at all.
+        internal int[] Inputs() => Enumerable.Range(0, 105).Where(InPart).ToArray();
+        bool InPart(int channel) => Has(Of(channel));
 
         internal int[] Channels() => Enumerable.Range(0, 105).Where(Has).ToArray();
     }
@@ -48,168 +120,84 @@ namespace VRCQ.Editor
     internal sealed class PoseSync
     {
         internal const string Live = PoseBuild.Prefix + "Live", Seen = PoseBuild.Prefix + "Seen/";
-        const string Index = PoseBuild.Prefix + "Sync/Index", Value = PoseBuild.Prefix + "Sync/Value";
-        internal const float Seconds = .25f;
+        // The size a new component starts with.
+        internal const int Default = 3;
+        // The largest size that fits into the synced bits left by everything else.
+        internal const int Auto = 0;
 
-        // One synced value feeds one or more pose channels. min and max are the
-        // results for -1 and 1 in the first channel, the one that is sent.
-        readonly struct Target
+        internal readonly PoseScope scope;
+        readonly StepSync steps;
+        internal int width => steps.width;
+
+        readonly int size;
+
+        // room: synced bits that Auto may use. It takes the smallest size if none fits.
+        internal PoseSync(PoseScope scope, int size, int room = Expression.MAX_PARAMETER_COST)
         {
-            internal readonly int channel;
-            internal readonly float min, max;
-            internal Target(int channel, float min = -1f, float max = 1f) { this.channel = channel; this.min = min; this.max = max; }
-        }
-
-        readonly Target[][] values;
-        // Values sent in each step.
-        internal readonly int width;
-
-        internal PoseSync(PoseScope scope, int size)
-        {
-            values = Pack(scope).ToArray();
+            this.scope = scope;
+            this.size = size;
+            var values = Pack(scope).ToArray();
             // The sizes change with the scope. Between two equally close ones, take the faster.
-            width = Sizes(scope).OrderBy(n => Math.Abs(n - size)).ThenByDescending(n => n).First();
+            var sizes = Sizes(scope);
+            int width = size == Auto ? sizes.Where(n => StepSync.Cost(values.Length, n) <= room).DefaultIfEmpty(sizes[0]).Max()
+                : sizes.OrderBy(n => Math.Abs(n - size)).ThenByDescending(n => n).First();
+            steps = new StepSync(PoseBuild.Prefix, "VRCQ Pose", values, width, Live, Seen);
         }
 
         // Null unless the pose is shown to others.
-        internal static PoseSync From(VRCQPose pose)
+        internal static PoseSync From(VRCQPose pose, int room = Expression.MAX_PARAMETER_COST)
         {
             if (!pose || !pose.enabled || !pose.global) return null;
-            var scope = new PoseScope(pose);
-            return scope.Any ? new PoseSync(scope, pose.size) : null;
+            var scope = PoseScope.Global(pose);
+            return scope.Any ? new PoseSync(scope, pose.size, room) : null;
         }
 
-        // Each size gets the most out of its number of index bits.
+        // This one, or every size when the build may choose.
+        internal IEnumerable<PoseSync> Choices() => size == Auto ? Sizes(scope).Select(n => new PoseSync(scope, n)) : new[] { this };
+
         internal static int[] Sizes(PoseScope scope)
         {
-            int count = Pack(scope).Count();
-            return Enumerable.Range(2, 6).Select(bits => (count + (1 << bits) - 2) / ((1 << bits) - 1)).Distinct().OrderBy(n => n).ToArray();
+            return StepSync.Sizes(Pack(scope).Count(), 7);
         }
 
-        static IEnumerable<Target[]> Pack(PoseScope scope)
+        static IEnumerable<StepSync.Target[]> Pack(PoseScope scope)
         {
+            StepSync.Target Of(int channel, float min = -1f, float max = 1f) => new StepSync.Target(PoseBuild.Prefix + channel, min, max);
             // Root first, then body.
             foreach (int i in Enumerable.Range(95, 10).Concat(Enumerable.Range(0, 55)).Where(scope.Has))
-                yield return new[] { new Target(i) };
-            if (!scope.fingers) yield break;
-            if (scope.joints)
-            {
-                for (int i = 55; i < 95; i++) yield return new[] { new Target(i) };
-                yield break;
-            }
-            // With one curl per finger, the desktop derives its three joints from
-            // it and all five spreads from one value (Rig::channels). Send each
+                yield return new[] { Of(i) };
+            // A finger as one has a single curl. The desktop derives its three joints
+            // from it and all five spreads from one value (Rig::channels). Send each
             // once, using the joint with the widest range.
             for (int hand = 55; hand < 95; hand += 20)
             {
+                var spread = new List<int>();
                 for (int finger = 0; finger < 5; finger++)
                 {
                     int k = hand + finger * 4;
-                    Target Joint(int offset, float range, float widest) => new Target(k + offset, -1f, 2f * range / widest - 1f);
+                    if (!scope.Together(k))
+                    {
+                        foreach (int i in Enumerable.Range(k, 4).Where(scope.Has)) yield return new[] { Of(i) };
+                        continue;
+                    }
+                    StepSync.Target Joint(int offset, float range, float widest) => Of(k + offset, -1f, 2f * range / widest - 1f);
                     yield return finger == 0
-                        ? new[] { new Target(k + 3), Joint(0, .32f, 1.51f), Joint(2, 1.25f, 1.51f) }
-                        : new[] { new Target(k + 2), Joint(0, 1.67f, 1.81f), new Target(k + 3) };
+                        ? new[] { Of(k + 3), Joint(0, .32f, 1.51f), Joint(2, 1.25f, 1.51f) }
+                        : new[] { Of(k + 2), Joint(0, 1.67f, 1.81f), Of(k + 3) };
+                    spread.Add(k + 1);
                 }
-                yield return new[] { new Target(hand + 1) }
-                    .Concat(Enumerable.Range(1, 4).Select(f => new Target(hand + f * 4 + 1, -2f, 1f))).ToArray();
+                // The thumb covers a different range from the rest.
+                if (spread.Count > 0)
+                    yield return spread.Select(i => Of(i, spread[0] == hand + 1 && i != spread[0] ? -2f : -1f)).ToArray();
             }
         }
 
-        internal int Steps => (values.Length + width - 1) / width;
-        int IndexBits
-        {
-            get
-            {
-                int bits = 0;
-                // Step 0 means that no pose is being sent.
-                while (1 << bits <= Steps) bits++;
-                return bits;
-            }
-        }
-        internal int Bits => IndexBits + 8 * width;
-        internal float Cycle => Steps * Seconds;
-
-        internal IEnumerable<Expression.Parameter> Parameters()
-        {
-            Expression.Parameter Synced(string name, Expression.ValueType type) => new Expression.Parameter {
-                name = name, valueType = type, saved = false, networkSynced = true, defaultValue = 0
-            };
-            for (int i = 0; i < IndexBits; i++) yield return Synced(Index + i, Expression.ValueType.Bool);
-            // VRChat blends synced floats over time, which would mix two steps.
-            // Integers change at once.
-            for (int i = 0; i < width; i++) yield return Synced(Value + i, Expression.ValueType.Int);
-        }
-
-        internal static Change Set(string name, float value) => new Change { type = ChangeType.Set, name = name, value = value };
-
-        static Change Copy(string source, string name, float sourceMin, float sourceMax, float min, float max) => new Change {
-            type = ChangeType.Copy, source = source, name = name, convertRange = true,
-            sourceMin = sourceMin, sourceMax = sourceMax, destMin = min, destMax = max
-        };
-
-        internal static void Drive(AnimatorState state, bool local, params Change[] changes)
-        {
-            var driver = state.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
-            driver.localOnly = local;
-            driver.parameters = changes.ToList();
-        }
-
-        static AnimatorState AddState(AnimatorStateMachine machine, string name, int step)
-        {
-            var state = machine.AddState(name, new Vector3(260 + step / 12 * 240, step % 12 * 60));
-            state.writeDefaultValues = false;
-            return state;
-        }
-
-        internal void AddLayers(AnimatorController controller)
-        {
-            int steps = Steps, bits = IndexBits;
-            controller.AddParameter(Live, AnimatorControllerParameterType.Bool);
-            for (int i = 1; i <= steps; i++) controller.AddParameter(Seen + i, AnimatorControllerParameterType.Bool);
-            for (int i = 0; i < bits; i++) controller.AddParameter(Index + i, AnimatorControllerParameterType.Bool);
-            for (int i = 0; i < width; i++) controller.AddParameter(Value + i, AnimatorControllerParameterType.Int);
-            IEnumerable<Change> Number(int step) => Enumerable.Range(0, bits).Select(b => Set(Index + b, step >> b & 1));
-            IEnumerable<(Target[] targets, string name)> Part(int step) =>
-                values.Skip((step - 1) * width).Take(width).Select((v, i) => (v, Value + i));
-
-            var send = PoseBuild.AddLogicLayer(controller, "VRCQ Pose Send");
-            var idle = AddState(send, "Idle", 0);
-            send.defaultState = idle;
-            Drive(idle, true, Number(0).ToArray());
-            var sending = Enumerable.Range(1, steps).Select(i => AddState(send, "Send " + i, i)).ToArray();
-            PoseBuild.Edge(idle, sending[0], Live, true);
-            for (int i = 1; i <= steps; i++)
-            {
-                var state = sending[i - 1];
-                // A copy to an integer rounds down. Shift by half a unit.
-                Drive(state, true, Part(i).Select(p =>
-                    Copy(PoseBuild.Prefix + p.targets[0].channel, p.name, -1f, 1f, .5f, 254.5f)).Concat(Number(i)).ToArray());
-                PoseBuild.Edge(state, idle, Live, false);
-                // A state without a clip lasts one second.
-                var next = state.AddTransition(sending[i % steps]);
-                next.hasExitTime = true;
-                next.exitTime = Seconds;
-                next.duration = 0;
-            }
-
-            var receive = PoseBuild.AddLogicLayer(controller, "VRCQ Pose Receive");
-            receive.defaultState = AddState(receive, "Wait", 0);
-            for (int i = 0; i <= steps; i++)
-            {
-                var state = AddState(receive, i == 0 ? "Clear" : "Receive " + i, i + 1);
-                Drive(state, false, i == 0
-                    ? Enumerable.Range(1, steps).Select(n => Set(Seen + n, 0)).ToArray()
-                    : Part(i).SelectMany(p => p.targets.Select(t =>
-                        Copy(p.name, PoseBuild.Prefix + t.channel, 0f, 254f, t.min, t.max))).Append(Set(Seen + i, 1)).ToArray());
-                var enter = receive.AddAnyStateTransition(state);
-                enter.hasExitTime = false;
-                enter.duration = 0;
-                enter.canTransitionToSelf = false;
-                enter.AddCondition(AnimatorConditionMode.IfNot, 0, "IsLocal");
-                for (int b = 0; b < bits; b++)
-                    enter.AddCondition((i >> b & 1) != 0 ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0, Index + b);
-            }
-        }
+        internal int Steps => steps.Steps;
+        internal int Bits => steps.Bits;
+        internal float Cycle => steps.Cycle;
+        internal IEnumerable<Expression.Parameter> Parameters() => steps.Parameters();
+        internal void AddSender(AnimatorController controller) => steps.AddSender(controller);
+        internal void AddReceiver(AnimatorController controller) => steps.AddReceiver(controller);
     }
 }
 #endif

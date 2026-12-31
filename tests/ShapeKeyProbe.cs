@@ -122,6 +122,31 @@ namespace VRCQ.Editor
                         "Edited authoring descriptor or selection");
                 }
 
+                // The same key in both lists: the wearer sees Local, others see Global.
+                config.local = config.global = config.separate = true;
+                foreach (bool wearer in new[] { true, false })
+                {
+                    var both = Object.Instantiate(descriptor);
+                    var context = new BuildContext(both.gameObject, folder);
+                    ShapeBuild.Capture(context);
+                    ShapeBuild.Generate(context);
+                    var added = both.expressionParameters.parameters;
+                    Require(added.Length == 3 && both.expressionParameters.CalcTotalCost() == 8, "Independent selections");
+                    var animator = both.GetComponent<Animator>();
+                    animator.runtimeAnimatorController = both.baseAnimationLayers[0].animatorController;
+                    animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    animator.Rebind();
+                    animator.SetBool("IsLocal", wearer);
+                    foreach (var p in added) animator.SetFloat(p.name, p.name.StartsWith("VRCQ_SK_L_") ? .8f : .4f);
+                    for (int i = 0; i < 5; i++) animator.Update(.02f);
+                    float Weight(string name) => both.transform.Find(name).GetComponent<SkinnedMeshRenderer>().GetBlendShapeWeight(0);
+                    Require(Mathf.Abs(Weight("Left") - (wearer ? 80 : 40)) < .5f && Mathf.Abs(Weight("Right") - (wearer ? 80 : 25)) < .5f,
+                        $"Wearer {wearer}: {Weight("Left")} {Weight("Right")}");
+                    context.Serialize();
+                    Object.DestroyImmediate(both.gameObject);
+                }
+                config.separate = false;
+
                 // Exercise actual discovery and pass ordering, including projects without MA.
                 config.global = false;
                 var built = Object.Instantiate(descriptor);
@@ -152,7 +177,7 @@ namespace VRCQ.Editor
                 Require(rejected && over.expressionParameters == parameters &&
                     over.baseAnimationLayers[0].animatorController == controller, "Over-budget build modified the avatar");
                 Object.DestroyImmediate(over.gameObject);
-                Debug.Log("VRCQ SHAPE PASS disabled, Local, Global, both, duplicates, rename, strip, NDMF assets, plugin discovery, overflow");
+                Debug.Log("VRCQ SHAPE PASS disabled, Local, Global, both, independent, duplicates, rename, strip, NDMF assets, plugin discovery, overflow");
             }
             finally
             {

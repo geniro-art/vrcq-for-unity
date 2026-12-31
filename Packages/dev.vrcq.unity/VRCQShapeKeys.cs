@@ -18,6 +18,11 @@ namespace VRCQ
 
         public bool local, global;
         public bool initializedLocal;
+        // Global keys sent at a time. 0 picks what fits, -1 gives each its own synced Float.
+        public int size;
+        // A key may be in both lists: the wearer then sees the Local value and
+        // others the Global one. Up to 0.0.7, Global took such keys from Local.
+        public bool separate;
         public List<Selection> localKeys = new List<Selection>();
         public List<Selection> globalKeys = new List<Selection>();
     }

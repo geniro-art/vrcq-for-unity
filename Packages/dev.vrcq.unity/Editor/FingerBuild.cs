@@ -34,19 +34,21 @@ namespace VRCQ.Editor
         static HumanBodyBones Bone(int side, int finger, int joint) =>
             (HumanBodyBones)((int)(side == 0 ? HumanBodyBones.LeftThumbProximal : HumanBodyBones.RightThumbProximal) + finger * 3 + joint);
 
-        internal static List<Joint> Measure(Animator source)
+        internal static List<Joint> Measure(Animator source, PoseScope scope)
         {
             var joints = new List<Joint>();
             PoseCalibration.WithAvatar(source, (clone, handler, pose) => {
                 for (int side = 0; side < 2; side++)
+                {
+                    if (!scope.Has(PoseScope.Part.LeftFingers + side)) continue;
                     for (int finger = 0; finger < 5; finger++)
                         for (int i = 0; i < 3; i++)
                         {
                             var id = Bone(side, finger, i);
                             var bone = source.GetBoneTransform(id);
                             var copy = clone.GetBoneTransform(id);
-                            if (!bone || !copy) continue;
                             int first = 55 + side * 20 + finger * 4;
+                            if (!bone || !copy || !scope.Has(i == 0 ? first : first + i + 1)) continue;
                             var joint = new Joint { bone = bone, bend = i == 0 ? first : first + i + 1, spread = i == 0 ? first + 1 : -1 };
                             joint.samples = new Quaternion[joint.spread < 0 ? 1 : Spreads.Length, Bends.Length];
                             float bend = pose.muscles[joint.bend], spread = joint.spread < 0 ? 0 : pose.muscles[joint.spread];
@@ -66,15 +68,16 @@ namespace VRCQ.Editor
                             if (joint.spread >= 0) pose.muscles[joint.spread] = spread;
                             joints.Add(joint);
                         }
+                }
             });
             return joints;
         }
 
-        internal static AnimatorController Install(VRCAvatarDescriptor copy, AnimatorController source)
+        internal static AnimatorController Install(VRCAvatarDescriptor copy, AnimatorController source, PoseScope scope)
         {
             if (source.parameters.Any(p => p.name.StartsWith(PoseBuild.Prefix, StringComparison.Ordinal)))
                 throw new InvalidOperationException("Reserved Runtime Pose parameter in FX.");
-            var joints = Measure(copy.GetComponent<Animator>());
+            var joints = Measure(copy.GetComponent<Animator>(), scope);
             var fx = new AnimatorController { name = source.name, layers = source.layers, parameters = source.parameters };
             if (joints.Count == 0) return fx;
             fx.AddParameter(PoseBuild.Shown, AnimatorControllerParameterType.Bool);

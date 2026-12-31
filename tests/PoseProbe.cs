@@ -104,7 +104,7 @@ namespace VRCQ.Editor
             foreach (var control in state.behaviours.OfType<VRCAnimatorLayerControl>())
             {
                 CheckThat(
-                    animator.GetLayerName(control.layer) == "VRCQ Pose Motion", "Layer control target");
+                    animator.GetLayerName(control.layer).StartsWith("VRCQ Pose Motion"), "Layer control target");
                 animator.SetLayerWeight(control.layer, control.goalWeight);
             }
         }
@@ -346,8 +346,13 @@ namespace VRCQ.Editor
                 VRCAnimatorTrackingControl.TrackingType Of(int channel) => moved.Contains(channel)
                     ? VRCAnimatorTrackingControl.TrackingType.Animation : VRCAnimatorTrackingControl.TrackingType.NoChange;
                 CheckThat(track.trackingHip == Of(0) && track.trackingHead == Of(12) && track.trackingLeftFoot == Of(21) &&
-                    track.trackingRightHand == Of(48) && track.trackingLeftFingers == Of(59), name + ": tracking");
+                    track.trackingRightFoot == Of(29) && track.trackingLeftHand == Of(37) &&
+                    track.trackingRightHand == Of(48) && track.trackingLeftFingers == Of(59) && track.trackingRightFingers == Of(79), name + ": tracking");
                 if (!gesture) KeepsEmotes(copy, name);
+                // Others see only the chosen hand turn.
+                int hands = new[] { 59, 79 }.Count(moved.Contains);
+                var turned = copy.GetComponentsInChildren<VRCRotationConstraint>(true).Select(c => c.name).ToArray();
+                CheckThat(turned.Length == (global ? hands * 15 : 0), $"{name}: {turned.Length} finger constraints");
 
                 var client = new Client(copy, true, type);
                 foreach (int i in moved.Where(i => i < 95 && (i < 6 || i > 8))) client.Set(Prefix + i, i < 55 ? -.2f : -.4f);
@@ -366,6 +371,116 @@ namespace VRCQ.Editor
             Debug.Log("VRCQ Pose scope " + name);
         }
 
+        // Local and Global each move their own parts. The wearer sees both.
+        static void Independent(VRCAvatarDescriptor original, VRCQPose config)
+        {
+            // Settings from 0.0.7 have one set of parts for both.
+            config.separate = false;
+            config.local = config.global = true;
+            config.legs = false;
+            CheckThat(!PoseScope.Global(config).Has(21) && PoseScope.Global(config).Has(48), "Old settings changed");
+            config.separate = true;
+            void Case(string name, bool local, string mine, string theirs, VRCQPose.Side side = VRCQPose.Side.Both,
+                int left = PoseScope.AsOne, int right = PoseScope.AsOne)
+            {
+                bool Mine(string part) => mine.Contains(part);
+                bool Theirs(string part) => theirs.Contains(part);
+                VRCQPose.Fingers Digits(bool on) => on ? VRCQPose.Fingers.Curl : VRCQPose.Fingers.Off;
+                config.local = local;
+                config.body = Mine("body"); config.head = Mine("head"); config.arms = Mine("arms");
+                config.legs = config.toes = Mine("legs"); config.fingers = Digits(Mine("fingers"));
+                var all = config.everyone;
+                all.body = Theirs("body"); all.head = Theirs("head"); all.arms = Theirs("arms");
+                all.legs = all.toes = Theirs("legs"); all.fingers = Digits(Theirs("fingers"));
+                all.armSide = all.legSide = all.toeSide = all.fingerSide = side;
+                (all.leftDigits, all.rightDigits) = (left, right);
+                bool gesture = theirs == "fingers";
+                bool wearerGesture = gesture && (!local || mine == "fingers");
+                var others = PoseScope.Global(config);
+                // A hand needs the inputs of every joint.
+                bool Seen(int i) => others.Has(PoseScope.Of(i)) || (local && PoseScope.Local(config).Has(i));
+                var sync = PoseSync.From(config);
+                var copy = UnityEngine.Object.Instantiate(original);
+                AvatarProcessor.ProcessAvatar(copy.gameObject);
+                var parameters = copy.expressionParameters.parameters;
+                CheckThat(parameters.Select(p => p.name).Distinct().Count() == parameters.Length, name + ": repeated parameter");
+                CheckThat(parameters.Where(p => p.name.StartsWith(Prefix) && int.TryParse(p.name.Substring(Prefix.Length), out _))
+                    .Select(p => int.Parse(p.name.Substring(Prefix.Length))).OrderBy(i => i).SequenceEqual(Enumerable.Range(0, 105).Where(Seen)),
+                    name + ": channels");
+                var hidden = parameters.Where(p => p.name.StartsWith(PoseBuild.Hidden)).Select(p => p.name.Substring(PoseBuild.Hidden.Length)).ToArray();
+                var expected = new[] { ("body", 0), ("head", 12), ("leftArm", 37), ("rightArm", 46), ("leftFingers", 55), ("rightFingers", 75),
+                    ("leftLeg", 21), ("rightLeg", 29), ("leftToes", 28), ("rightToes", 36) }
+                    .Where(part => Seen(part.Item2) && PoseScope.Wearer(config).Channels().Any(i => PoseScope.Of(i) == PoseScope.Of(part.Item2) && !others.Has(i))).Select(part => part.Item1).ToArray();
+                CheckThat(hidden.OrderBy(p => p).SequenceEqual(expected.OrderBy(p => p)), $"{name}: hidden {string.Join(",", hidden)}");
+                foreach (var l in copy.baseAnimationLayers.Select(l => l.animatorController).OfType<AnimatorController>())
+                    CheckThat(l.parameters.Select(p => p.name).Distinct().Count() == l.parameters.Length &&
+                        l.layers.Select(x => x.name).Distinct().Count() == l.layers.Length, name + ": repeated input or layer");
+
+                var action = VRCAvatarDescriptor.AnimLayerType.Action;
+                var hands = VRCAvatarDescriptor.AnimLayerType.Gesture;
+                var viewer = new Client(UnityEngine.Object.Instantiate(copy), false, gesture ? hands : action);
+                // The other side of every controller has to stay idle.
+                var bystander = gesture == wearerGesture ? null : new Client(UnityEngine.Object.Instantiate(copy), false, action);
+                var wearer = new Client(copy, true, wearerGesture ? hands : action);
+                string suffix = viewer.animator.GetLayerIndex("VRCQ Pose Others") < 0 ? "" : " Others";
+                CheckThat((suffix == "") == PoseScope.Wearer(config).Channels().SequenceEqual(others.Channels()), name + ": receivers");
+                foreach (int i in Enumerable.Range(0, 95).Where(i => PoseScope.Wearer(config).Has(i) && (i < 6 || i > 8)))
+                    wearer.Set(Prefix + i, i < 55 ? -.2f : -.4f);
+                if (Seen(104)) wearer.Set(Prefix + 104, 1);
+                wearer.Set(Prefix + "On", 1);
+                var names = parameters.Where(p => p.networkSynced && p.name.StartsWith(Prefix)).Select(p => p.name).ToArray();
+                int ticks = Mathf.CeilToInt((sync.Cycle * 1.3f + 1) / .02f);
+                for (int tick = 0; tick < ticks; tick++)
+                {
+                    if (tick % 25 == 0) wearer.Set(Prefix + "Beat", tick / 25 % 2);
+                    wearer.Update();
+                    if (tick % 5 == 0) viewer.Receive(wearer, names);
+                    viewer.Update();
+                    bystander?.Update();
+                }
+                CheckThat(viewer.In("VRCQ Pose" + suffix, "Remote"), name + ": not shown to others");
+                if (suffix != "" && !gesture)
+                    CheckThat(viewer.In("VRCQ Pose", "Idle") && wearer.In("VRCQ Pose Others", "Idle"), name + ": wrong receiver started");
+                if (bystander != null) CheckThat(bystander.In("VRCQ Pose", "Idle"), name + ": the wearer's receiver started for others");
+                float[] a = wearer.Pose().muscles, b = viewer.Pose().muscles;
+                foreach (var (i, stand) in new[] { (12, 0f), (21, .54f), (29, .54f), (39, -.69f), (48, -.69f), (59, .436f), (79, .436f) })
+                {
+                    float value = -.4f;
+                    if (!wearerGesture || i >= 55)
+                        CheckThat(Mathf.Abs(a[i] - (PoseScope.Wearer(config).Has(i) ? value : stand)) < .05f, $"{name}: wearer {HumanTrait.MuscleName[i]} {a[i]}");
+                    // One curl per finger gives this joint another share of the bend.
+                    if (i >= 55 && others.Together(i)) value = -1f + (value + 1f) * 1.67f / 1.81f;
+                    if (!gesture || others.Has(i))
+                        CheckThat(Mathf.Abs(b[i] - (others.Has(i) ? value : stand)) < .05f, $"{name}: others {HumanTrait.MuscleName[i]} {b[i]}");
+                }
+                var tracking = ((AnimatorController)copy.baseAnimationLayers.Single(l => l.type == (gesture ? hands : action)).animatorController)
+                    .layers.Single(l => l.name == "VRCQ Pose" + suffix).stateMachine.states.Single(s => s.state.name == "Remote").state.behaviours
+                    .OfType<VRCAnimatorTrackingControl>().Single();
+                CheckThat((tracking.trackingLeftFoot == VRCAnimatorTrackingControl.TrackingType.Animation) == others.Has(21) &&
+                    (tracking.trackingLeftHand == VRCAnimatorTrackingControl.TrackingType.Animation) == others.Has(37) &&
+                    (tracking.trackingRightHand == VRCAnimatorTrackingControl.TrackingType.Animation) == others.Has(48), name + ": tracking for others");
+                wearer.Set(Prefix + "On", 0);
+                for (int tick = 0; tick < 60; tick++) { wearer.Update(); viewer.Receive(wearer, names); viewer.Update(); }
+                CheckThat(viewer.In("VRCQ Pose" + suffix, "Idle") && wearer.In("VRCQ Pose", "Idle"), name + ": not released");
+                foreach (var c in new[] { viewer, bystander, wearer }) if (c != null) UnityEngine.Object.DestroyImmediate(c.animator.gameObject);
+                Debug.Log("VRCQ Pose independent " + name);
+            }
+            const string whole = "body head arms legs fingers";
+            Case("whole for me, arms for others", true, whole, "arms");
+            Case("whole for me, fingers for others", true, whole, "fingers");
+            Case("legs for me, arms and fingers for others", true, "legs", "arms fingers");
+            Case("only Global", false, whole, "head arms");
+            Case("the same parts", true, "arms legs", "arms legs");
+            Case("both sides for me, the left one for others", true, "arms legs fingers", "arms legs fingers", VRCQPose.Side.Left);
+            Case("each hand with its own fingers", true, "arms", "arms fingers", VRCQPose.Side.Each, right: PoseScope.EachJoint);
+            // Index finger: the first joint alone on the left, the other two on the right.
+            Case("some joints of each hand", false, "", "body fingers", VRCQPose.Side.Each, 0x00121, 0x008C1);
+            (config.leftDigits, config.rightDigits) = (0x00101, 0x00020);
+            Case("other joints for me", true, "body fingers", "body fingers", VRCQPose.Side.Each, 0x00121, 0x00010);
+            (config.leftDigits, config.rightDigits) = (-1, -1);
+            Case("some joints and nothing else", false, "", "fingers", VRCQPose.Side.Each, 0x01020, 0x000C0);
+        }
+
         static void Scopes(VRCAvatarDescriptor original, VRCQPose config)
         {
             void Only(bool body, bool head, bool arms, bool legs, VRCQPose.Fingers fingers)
@@ -379,9 +494,139 @@ namespace VRCQ.Editor
             Scoped(original, config, "arms", From((37, 58)));
             Only(true, false, false, true, VRCQPose.Fingers.Off);
             Scoped(original, config, "lower body", From((0, 9), (21, 16), (95, 10)));
+            // One side only. The other one stays with VRChat.
+            Only(false, false, true, false, VRCQPose.Fingers.Off);
+            config.armSide = VRCQPose.Side.Left;
+            Scoped(original, config, "left arm", From((37, 9)));
+            Only(false, false, false, true, VRCQPose.Fingers.Joints);
+            config.legSide = VRCQPose.Side.Right;
+            config.toeSide = config.fingerSide = VRCQPose.Side.Left;
+            Scoped(original, config, "right leg and left fingers", From((29, 7), (55, 20)));
+            Only(false, false, false, false, VRCQPose.Fingers.Curl);
+            config.fingerSide = VRCQPose.Side.Right;
+            Scoped(original, config, "right fingers", From((75, 20)));
+            config.armSide = config.legSide = config.toeSide = config.fingerSide = VRCQPose.Side.Both;
             Only(true, true, true, true, VRCQPose.Fingers.Joints);
-            Shared(original, config, new PoseSync(new PoseScope(config), 4).width);
+            Shared(original, config, new PoseSync(PoseScope.Global(config), 4).width);
             config.fingers = VRCQPose.Fingers.Curl;
+        }
+
+        // Automatic takes what the other parameters leave, and no more.
+        static void Automatic(VRCAvatarDescriptor original, VRCQPose config)
+        {
+            var parameters = original.expressionParameters;
+            bool custom = original.customExpressions;
+            config.size = PoseSync.Auto;
+            foreach (int others in new[] { 0, 56, 200, 240 })
+            {
+                var list = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+                list.parameters = Enumerable.Range(0, others / 8).Select(i => new VRCExpressionParameters.Parameter {
+                    name = "Other" + i, valueType = VRCExpressionParameters.ValueType.Float, networkSynced = true
+                }).ToArray();
+                original.expressionParameters = list;
+                original.customExpressions = true;
+                var copy = UnityEngine.Object.Instantiate(original);
+                AvatarProcessor.ProcessAvatar(copy.gameObject);
+                int cost = copy.expressionParameters.CalcTotalCost();
+                int room = 256 - others, best = PoseSync.Sizes(PoseScope.Global(config))
+                    .Select(size => new PoseSync(PoseScope.Global(config), size).Bits).Where(b => b <= room).Max();
+                CheckThat(cost == others + best, $"Automatic with {others} bits in use: {cost}, expected {others + best}");
+                Debug.Log($"VRCQ Pose automatic {others} + {cost - others} bits");
+                UnityEngine.Object.DestroyImmediate(copy.gameObject);
+            }
+            original.expressionParameters = parameters;
+            original.customExpressions = custom;
+            config.size = 3;
+        }
+
+        // Every size of the Global shape keys reaches the others, and an
+        // automatic one shares the free bits with an automatic pose.
+        public static void CheckShapeSizes()
+        {
+            var original = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Sample)).AddComponent<VRCAvatarDescriptor>();
+            original.ViewPosition = new Vector3(0, 1.72f, .12f);
+            original.customizeAnimationLayers = true;
+            original.baseAnimationLayers = new[] { VRCAvatarDescriptor.AnimLayerType.Action, VRCAvatarDescriptor.AnimLayerType.FX }
+                .Select(type => new VRCAvatarDescriptor.CustomAnimLayer { type = type, isDefault = true }).ToArray();
+            var config = original.gameObject.AddComponent<VRCQPose>();
+            const int count = 40;
+            var mesh = new Mesh { vertices = new[] { Vector3.zero, Vector3.right } };
+            for (int i = 0; i < count; i++) mesh.AddBlendShapeFrame("Key " + i, 100, new[] { Vector3.up, Vector3.zero }, null, null);
+            AssetDatabase.CreateAsset(mesh, "Assets/VRCQ Shape Sizes.asset");
+            var body = new GameObject("Shapes");
+            body.transform.SetParent(original.transform);
+            var renderer = body.AddComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = mesh;
+            renderer.SetBlendShapeWeight(3, 50);
+            var keys = original.gameObject.AddComponent<VRCQShapeKeys>();
+            keys.global = keys.separate = true;
+            keys.globalKeys.AddRange(Enumerable.Range(0, count).Select(i => new VRCQShapeKeys.Selection { renderer = renderer, key = "Key " + i }));
+            try
+            {
+                config.enabled = false;
+                CheckThat(ShapeSync.Sizes(1).Single() == ShapeSync.Direct && ShapeSync.Sizes(0).Single() == ShapeSync.Direct, "One key needs no steps");
+                foreach (int size in ShapeSync.Sizes(count).Append(ShapeSync.Auto))
+                {
+                    keys.size = size;
+                    keys.globalKeys = keys.globalKeys.Take(size == ShapeSync.Direct ? 20 : count).ToList();
+                    int n = keys.globalKeys.Count;
+                    var copy = UnityEngine.Object.Instantiate(original);
+                    AvatarProcessor.ProcessAvatar(copy.gameObject);
+                    var all = copy.expressionParameters.parameters.Where(p => p.name.StartsWith("VRCQ_SK_")).ToArray();
+                    int cost = copy.expressionParameters.CalcTotalCost();
+                    // The sample avatar has the default parameters of the SDK.
+                    int others = copy.expressionParameters.parameters.Except(all).Where(p => p.networkSynced).Sum(p => VRCExpressionParameters.TypeCost(p.valueType));
+                    int chosen = ShapeSync.Plan(n, size, null, 256 - others).size;
+                    CheckThat(cost - others == ShapeSync.Bits(n, chosen) && cost <= 256, $"Shape size {size}: {cost - others} bits");
+                    CheckThat(all.Count(p => p.name.StartsWith("VRCQ_SK_G_") && p.valueType == VRCExpressionParameters.ValueType.Float &&
+                        p.networkSynced == (chosen == ShapeSync.Direct)) == n, $"Shape size {size}: floats");
+                    if (size == ShapeSync.Auto) CheckThat(chosen != ShapeSync.Direct && ShapeSync.Cycle(n, chosen) < 1, "Automatic size is slow");
+                    var wearer = new Client(copy, true, VRCAvatarDescriptor.AnimLayerType.FX);
+                    var viewer = new Client(UnityEngine.Object.Instantiate(copy), false, VRCAvatarDescriptor.AnimLayerType.FX);
+                    var synced = all.Where(p => p.networkSynced).Select(p => p.name).ToArray();
+                    string Name(int i) => new ShapeKeys(original).keys.Single(k => k.id.key == "Key " + i).Parameter(true);
+                    string first = Name(0), last = Name(n - 1);
+                    void Run(float seconds)
+                    {
+                        for (int i = 0; i < Mathf.CeilToInt(seconds / .02f); i++)
+                        {
+                            wearer.Update();
+                            if (i % 5 == 0) viewer.Receive(wearer, synced);
+                            viewer.Update();
+                        }
+                    }
+                    float Weight(Client client, int i) => client.animator.transform.Find("Shapes").GetComponent<SkinnedMeshRenderer>().GetBlendShapeWeight(i);
+                    foreach (var (a, b) in new[] { (1f, .25f), (0f, .8f) })
+                    {
+                        wearer.Set(first, a);
+                        wearer.Set(last, b);
+                        Run(ShapeSync.Cycle(n, chosen) * 1.3f + .5f);
+                        foreach (var client in new[] { wearer, viewer })
+                            CheckThat(Mathf.Abs(Weight(client, 0) - a * 100) < 1 && Mathf.Abs(Weight(client, n - 1) - b * 100) < 1 && Mathf.Abs(Weight(client, 3) - 50) < 1,
+                                $"Shape size {size}, {(client == wearer ? "wearer" : "viewer")}: {Weight(client, 0)} {Weight(client, n - 1)} {Weight(client, 3)}");
+                    }
+                    Debug.Log($"VRCQ Pose probe: {n} shape keys with {cost - others} bits in {ShapeSync.Cycle(n, chosen)} s");
+                    UnityEngine.Object.DestroyImmediate(viewer.animator.gameObject);
+                    UnityEngine.Object.DestroyImmediate(copy.gameObject);
+                    if (size == ShapeSync.Direct)
+                        keys.globalKeys = Enumerable.Range(0, count).Select(i => new VRCQShapeKeys.Selection { renderer = renderer, key = "Key " + i }).ToList();
+                }
+                config.enabled = config.local = config.global = true;
+                config.size = PoseSync.Auto;
+                var both = UnityEngine.Object.Instantiate(original);
+                AvatarProcessor.ProcessAvatar(both.gameObject);
+                var names = both.expressionParameters.parameters.Where(p => p.networkSynced).ToArray();
+                int total = both.expressionParameters.CalcTotalCost();
+                CheckThat(total <= 256 && names.Count(p => p.name.StartsWith("VRCQ_SK_Sync/Value")) > 1 && names.Count(p => p.name.StartsWith(Prefix + "Sync/Value")) > 1,
+                    $"Automatic pose and shape keys: {total} bits");
+                Debug.Log($"VRCQ Pose probe: automatic pose and shape keys use {total} bits");
+                UnityEngine.Object.DestroyImmediate(both.gameObject);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(original.gameObject);
+                AssetDatabase.DeleteAsset("Assets/VRCQ Shape Sizes.asset");
+            }
         }
 
         public static void Check()
@@ -500,8 +745,10 @@ namespace VRCQ.Editor
             UnityEngine.Object.DestroyImmediate(copy.gameObject);
             Combined(descriptor);
             config.global = true;
-            foreach (int size in PoseSync.Sizes(new PoseScope(config))) Shared(descriptor, config, size);
+            foreach (int size in PoseSync.Sizes(PoseScope.Global(config))) Shared(descriptor, config, size);
+            Automatic(descriptor, config);
             Scopes(descriptor, config);
+            Independent(descriptor, config);
             UnityEngine.Object.DestroyImmediate(source);
             Debug.Log("VRCQ Pose checks passed");
         }
